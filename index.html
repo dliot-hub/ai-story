@@ -491,9 +491,6 @@ body {
   <div class="search-box">
     <input type="text" id="searchInput" placeholder="🔍 搜索角色卡..." oninput="UI.renderCardList()">
   </div>
-  <div style="padding:8px 16px;border-bottom:1px solid var(--border);display:flex;gap:6px;">
-    <a href="comic-reader.html" style="flex:1;text-align:center;padding:8px;background:var(--option-bg);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);text-decoration:none;font-size:0.82rem;font-weight:600;transition:all 0.15s;">📖 漫画阅读器</a>
-  </div>
   <div class="search-box" id="tagFilters" style="display:flex;flex-wrap:wrap;gap:4px;padding:6px 16px;border-bottom:1px solid var(--border);">
     <button class="tag-pill active" onclick="UI.filterTag('')" style="font-size:0.68rem;padding:3px 8px;border-radius:12px;border:1px solid var(--border);background:var(--accent);color:#1a1a2e;cursor:pointer;">全部</button>
   </div>
@@ -1401,6 +1398,7 @@ const UI = {
                 ${history.length > 0 ? `<button onclick="Game.regretLast('${cid}');UI.closeMenu()">↩ 后悔</button>` : ''}
                 <button onclick="UI.openChat();UI.closeMenu()">💬 AI 问答</button>
                 <button onclick="UI.showDashboard();UI.closeMenu()">📊 故事面板</button>
+                <button onclick="location.href='comic-reader.html'" style="color:var(--success)!important;">📖 漫画阅读器</button>
                 <button onclick="Marketplace.publish('${cid}');UI.closeMenu()">📤 发布到广场</button>
                 <button onclick="Marketplace.unpublish('${cid}');UI.closeMenu()">🗑 下架</button>
                 <button onclick="ImportExport.shareLink('${cid}');UI.closeMenu()">🔗 分享</button>
