@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comic Reader - 漫画阅读器</title>
+<style>
+/* ========================================
+   变量 & 主题
+   ======================================== */
+:root {
+  --bg: #0f0f1a; --surface: #1a1a2e; --surface2: #222240;
+  --accent: #c9a96e; --text: #e4e4ec; --text2: #8888a0;
+  --border: #2a2a45; --radius: 10px; --radius-sm: 6px;
+  --danger: #e0556a;
+}
+body.light {
+  --bg: #f5f5f0; --surface: #ffffff; --surface2: #f0efe8;
+  --text: #2c2c2c; --text2: #777770; --border: #e0ddd5;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg); color: var(--text);
+  height: 100vh; height: 100dvh; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+body.reader-mode { background: #000; }
+
+/* ========================================
+   顶栏
+   ======================================== */
+.topbar {
+  padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 10px; flex-shrink: 0; flex-wrap: wrap;
+}
+.topbar h1 { font-size: 1rem; color: var(--accent); display: flex; align-items: center; gap: 6px; margin-right: auto; }
+.topbar button, .topbar .btn {
+  padding: 5px 12px; background: transparent; border: 1px solid var(--border);
+  color: var(--text2); border-radius: var(--radius-sm); cursor: pointer; font-size: 0.78rem;
+  font-family: inherit; transition: all 0.15s; white-space: nowrap;
+}
+.topbar button:hover, .topbar .btn:hover { color: var(--text); border-color: var(--text2); }
+.topbar button.active { background: var(--accent); color: #1a1a2e; border-color: var(--accent); }
+.topbar input[type=text] {
+  padding: 5px 10px; background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); color: var(--text); font-size: 0.8rem; outline: none; width: 140px;
+}
+.topbar input[type=text]:focus { border-color: var(--accent); }
+.topbar .stats { font-size: 0.75rem; color: var(--text2); }
+.topbar a { color: var(--text2); text-decoration: none; font-size: 0.75rem; }
+.topbar a:hover { color: var(--accent); }
+
+/* ========================================
+   书架
+   ======================================== */
+.bookshelf { flex:1; overflow-y:auto; padding:12px; }
+.bookshelf::-webkit-scrollbar { width:5px; }
+.bookshelf::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+
+/* 网格 */
+.shelf-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:12px; }
+.shelf-grid .book { cursor:pointer; transition:transform 0.15s; }
+.shelf-grid .book:hover { transform:translateY(-2px); }
+.shelf-grid .book .cover {
+  aspect-ratio:3/4; background:var(--surface2); border-radius:var(--radius-sm);
+  display:flex; align-items:center; justify-content:center; overflow:hidden; border:1px solid var(--border);
+  font-size:2rem;
+}
+.shelf-grid .book .cover img { width:100%; height:100%; object-fit:cover; }
+.shelf-grid .book .info { padding:6px 2px; }
+.shelf-grid .book .info .title { font-size:0.82rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.shelf-grid .book .info .meta { font-size:0.68rem; color:var(--text2); }
+
+/* 列表 */
+.shelf-list { display:flex; flex-direction:column; gap:6px; }
+.shelf-list .book { display:flex; gap:10px; padding:8px; border-radius:var(--radius-sm); cursor:pointer; align-items:center; }
+.shelf-list .book:hover { background:var(--surface2); }
+.shelf-list .book .cover {
+  width:48px; height:64px; flex-shrink:0; background:var(--surface2); border-radius:4px;
+  display:flex; align-items:center; justify-content:center; overflow:hidden; border:1px solid var(--border); font-size:1.2rem;
+}
+.shelf-list .book .cover img { width:100%; height:100%; object-fit:cover; }
+.shelf-list .book .info { flex:1; min-width:0; }
+.shelf-list .book .info .title { font-size:0.9rem; font-weight:600; }
+.shelf-list .book .info .meta { font-size:0.72rem; color:var(--text2); }
+.shelf-list .book .info .tags { font-size:0.65rem; color:var(--accent); margin-top:2px; }
+
+/* 紧凑 */
+.shelf-compact { display:flex; flex-direction:column; gap:0; }
+.shelf-compact .book { display:flex; justify-content:space-between; padding:6px 10px; cursor:pointer; font-size:0.83rem; border-bottom:1px solid var(--border); }
+.shelf-compact .book:hover { background:var(--surface2); }
+.shelf-compact .book .title { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.shelf-compact .book .meta { color:var(--text2); font-size:0.72rem; white-space:nowrap; margin-left:10px; }
+
+/* 选中状态 */
+.book.selected { outline:2px solid var(--accent); border-radius:var(--radius-sm); }
+.book .check { display:none; position:absolute; top:6px; left:6px; width:20px; height:20px; border-radius:50%; background:var(--accent); color:#1a1a2e; font-size:0.7rem; align-items:center; justify-content:center; }
+.shelf-select .book { position:relative; }
+.shelf-select .book .check { display:flex; }
+.shelf-select .book.selected .check { background:var(--danger); }
+
+/* 分页 */
+.pagination { display:flex; justify-content:center; align-items:center; gap:8px; padding:12px; }
+.pagination button { padding:5px 12px; background:var(--surface); border:1px solid var(--border); color:var(--text2); border-radius:var(--radius-sm); cursor:pointer; font-size:0.78rem; }
+.pagination button:hover { color:var(--text); }
+.pagination span { font-size:0.78rem; color:var(--text2); }
+
+/* 空状态 */
+.empty { text-align:center; padding:60px 20px; color:var(--text2); }
+.empty .icon { font-size:3rem; margin-bottom:12px; }
+.empty h2 { font-size:1.2rem; color:var(--text); margin-bottom:6px; }
+.empty p { font-size:0.85rem; max-width:400px; margin:0 auto 16px; }
+
+/* ========================================
+   阅读器
+   ======================================== */
+.reader { display:none; flex:1; flex-direction:column; background:#000; }
+body.reader-mode .topbar { display:none; }
+body.reader-mode .bookshelf { display:none; }
+body.reader-mode .reader { display:flex; }
+body.reader-mode .pagination { display:none; }
+
+.reader-top {
+  padding:6px 12px; background:rgba(0,0,0,0.8); display:flex; align-items:center; gap:8px;
+  color:#ccc; font-size:0.8rem; flex-shrink:0; z-index:2;
+}
+.reader-top button { background:none; border:1px solid #555; color:#ccc; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:0.75rem; }
+.reader-top button:hover { color:#fff; border-color:#fff; }
+.reader-top .page-info { margin:0 auto; }
+
+.reader-main { flex:1; display:flex; align-items:center; justify-content:center; overflow:hidden; position:relative; }
+.reader-main.scroll { overflow-y:auto; display:block; padding:0; }
+.reader-main img { max-width:100%; max-height:100%; object-fit:contain; user-select:none; -webkit-user-drag:none; }
+.reader-main.scroll img { display:block; max-width:100%; max-height:none; width:100%; height:auto; margin:0; }
+
+/* 翻页热区 */
+.reader-hotzone { position:absolute; top:0; bottom:0; width:35%; z-index:1; }
+.reader-hotzone.left { left:0; cursor:w-resize; }
+.reader-hotzone.right { right:0; cursor:e-resize; }
+
+/* 进度条 */
+.reader-progress {
+  flex-shrink:0; padding:8px 12px; background:rgba(0,0,0,0.9);
+  display:flex; align-items:center; gap:8px; z-index:2;
+}
+.reader-progress input[type=range] { flex:1; accent-color:var(--accent); height:6px; }
+.reader-progress .thumb-preview {
+  position:fixed; bottom:60px; left:50%; transform:translateX(-50%);
+  max-width:200px; max-height:150px; border:2px solid var(--accent);
+  border-radius:4px; display:none; z-index:10; background:#000;
+}
+.reader-progress .thumb-preview.show { display:block; }
+
+/* ========================================
+   编辑弹窗
+   ======================================== */
+.modal-overlay {
+  display:none; position:fixed; top:0;left:0;right:0;bottom:0; background:rgba(0,0,0,0.7);
+  z-index:100; align-items:center; justify-content:center;
+}
+.modal-overlay.show { display:flex; }
+.modal {
+  background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
+  padding:24px; max-width:460px; width:90%; color:var(--text);
+}
+.modal h3 { font-size:1rem; color:var(--accent); margin-bottom:14px; }
+.modal label { display:block; font-size:0.8rem; color:var(--text2); margin-bottom:4px; }
+.modal input, .modal textarea {
+  width:100%; padding:8px 12px; background:var(--bg); border:1px solid var(--border);
+  border-radius:var(--radius-sm); color:var(--text); font-size:0.88rem; outline:none; font-family:inherit;
+  margin-bottom:10px; resize:vertical;
+}
+.modal input:focus, .modal textarea:focus { border-color:var(--accent); }
+.modal .modal-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:8px; }
+.modal button {
+  padding:7px 16px; border-radius:var(--radius-sm); cursor:pointer; font-size:0.82rem; font-family:inherit;
+  border:1px solid var(--border); background:transparent; color:var(--text2);
+}
+.modal button.primary { background:var(--accent); color:#1a1a2e; border-color:var(--accent); }
+.modal button.danger { color:var(--danger); border-color:var(--danger); }
+.modal button:hover { opacity:0.85; }
+
+/* 排序文本域 */
+.sort-area { min-height:100px; font-size:0.78rem; }
+
+/* 右键菜单 */
+.context-menu {
+  display:none; position:fixed; z-index:90; background:var(--surface); border:1px solid var(--border);
+  border-radius:var(--radius-sm); padding:4px; min-width:140px; box-shadow:0 4px 16px rgba(0,0,0,0.5);
+}
+.context-menu.show { display:block; }
+.context-menu button {
+  display:block; width:100%; text-align:left; padding:7px 14px;
+  background:none; border:none; color:var(--text); font-size:0.82rem; cursor:pointer; font-family:inherit;
+}
+.context-menu button:hover { background:var(--surface2); color:var(--accent); }
+.context-menu button.danger:hover { color:var(--danger); }
+
+/* Toast */
+.toast {
+  position:fixed; bottom:30px; left:50%; transform:translateX(-50%);
+  background:var(--surface); border:1px solid var(--border); color:var(--text);
+  padding:10px 24px; border-radius:var(--radius); font-size:0.85rem;
+  z-index:999; opacity:0; transition:opacity 0.3s; pointer-events:none;
+}
+.toast.show { opacity:1; }
+
+/* 响应式 */
+@media(max-width:768px) {
+  .shelf-grid { grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:8px; }
+  .topbar { padding:6px 10px; gap:6px; }
+  .topbar input[type=text] { width:100px; }
+  .reader-progress { padding:4px 8px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ========== 顶栏 ========== -->
+<div class="topbar" id="topbar">
+  <h1>📖 Comic Reader</h1>
+  <a href="index.html" title="回 Story Weaver">📜 故事</a>
+  <button onclick="UI.importFiles()">📥 导入 ZIP</button>
+  <button onclick="UI.importFolder()">📁 导入文件夹</button>
+  <input type="text" id="searchInput" placeholder="🔍 搜索…" oninput="Bookshelf.render()">
+  <select id="sortSelect" onchange="Bookshelf.setSort(this.value)" style="padding:5px 8px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-size:0.75rem;">
+    <option value="default">默认排序</option>
+    <option value="title">按标题</option>
+    <option value="pages-asc">页数↑</option>
+    <option value="pages-desc">页数↓</option>
+    <option value="size-asc">大小↑</option>
+    <option value="size-desc">大小↓</option>
+  </select>
+  <button id="viewGrid" class="active" onclick="Bookshelf.setView('grid')">▦ 网格</button>
+  <button id="viewList" onclick="Bookshelf.setView('list')">☰ 列表</button>
+  <button id="viewCompact" onclick="Bookshelf.setView('compact')">≡ 紧凑</button>
+  <button onclick="Bookshelf.toggleSelect()" id="selectToggleBtn">☑ 选择</button>
+  <button onclick="Theme.toggle()" id="themeBtn">🌓</button>
+  <span class="stats" id="bookStats"></span>
+</div>
+
+<!-- ========== 书架 ========== -->
+<div class="bookshelf" id="bookshelf"></div>
+<div class="pagination" id="pagination"></div>
+
+<!-- ========== 阅读器 ========== -->
+<div class="reader" id="reader">
+  <div class="reader-top">
+    <button onclick="Reader.close()">← 返回</button>
+    <span class="page-info" id="pageInfo"></span>
+    <button id="modeBtn" onclick="Reader.toggleMode()">📜 滚动</button>
+  </div>
+  <div class="reader-main" id="readerMain" onclick="Reader.handleClick(event)">
+    <div class="reader-hotzone left" onclick="event.stopPropagation();Reader.prevPage()"></div>
+    <img id="readerImg" src="" alt="">
+    <div class="reader-hotzone right" onclick="event.stopPropagation();Reader.nextPage()"></div>
+  </div>
+  <div class="reader-progress">
+    <span id="progressLabel" style="color:#ccc;font-size:0.72rem;white-space:nowrap;">0/0</span>
+    <input type="range" id="progressBar" min="1" value="1" oninput="Reader.seek(this.value)" onmousedown="Reader.showThumb=true" onmouseup="Reader.showThumb=false;Reader.hideThumb()" ontouchend="Reader.showThumb=false;Reader.hideThumb()">
+    <img class="thumb-preview" id="thumbPreview" src="" alt="">
+  </div>
+</div>
+
+<!-- ========== 编辑弹窗 ========== -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <h3 id="editModalTitle">✎ 编辑</h3>
+    <label>标题</label>
+    <input type="text" id="editTitle">
+    <label>标签（逗号分隔）</label>
+    <input type="text" id="editTags">
+    <div class="modal-actions">
+      <button class="danger" onclick="Bookshelf.deleteBook(Bookshelf._editingId)" id="editDeleteBtn">🗑 删除</button>
+      <button class="primary" onclick="Bookshelf.saveEdit()">💾 保存</button>
+      <button onclick="UI.closeEdit()">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- 手动排序弹窗 -->
+<div class="modal-overlay" id="sortModal">
+  <div class="modal">
+    <h3>📋 手动排序</h3>
+    <p style="font-size:0.78rem;color:var(--text2);margin-bottom:8px;">粘贴序号列表，每行一个，支持 1. xxx / 2) xxx 等格式，自动匹配书名</p>
+    <textarea class="sort-area" id="sortText" placeholder="1. 漫画A&#10;2. 漫画B&#10;3. 漫画C"></textarea>
+    <div class="modal-actions">
+      <button class="primary" onclick="Bookshelf.applyManualSort()">应用排序</button>
+      <button onclick="UI.closeSort()">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- 右键菜单 -->
+<div class="context-menu" id="contextMenu"></div>
+
+<!-- 隐藏文件选择器 -->
+<input type="file" id="fileInput" accept=".zip,.cbz" multiple style="display:none" onchange="Import.handleFiles(this.files)">
+<input type="file" id="folderInput" webkitdirectory directory multiple style="display:none" onchange="Import.handleFiles(this.files)">
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- JSZip CDN -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<script>
+/* ========================================
+   IndexedDB 存储
+   ======================================== */
+const DB = {
+  _db: null,
+
+  open() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('ComicReader', 2);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains('books')) db.createObjectStore('books', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('pages')) db.createObjectStore('pages', { keyPath: 'key' });
+      };
+      req.onsuccess = (e) => { this._db = e.target.result; resolve(); };
+      req.onerror = () => reject(req.error);
+    });
+  },
+
+  async getAllBooks() {
+    return new Promise((resolve) => {
+      const tx = this._db.transaction('books', 'readonly');
+      const req = tx.objectStore('books').getAll();
+      req.onsuccess = () => resolve(req.result || []);
+    });
+  },
+
+  async saveBook(book) {
+    return new Promise((resolve) => {
+      const tx = this._db.transaction('books', 'readwrite');
+      tx.objectStore('books').put(book);
+      tx.oncomplete = () => resolve();
+    });
+  },
+
+  async deleteBook(id) {
+    // 删除书 + 所有页面
+    const keys = await new Promise((resolve) => {
+      const tx = this._db.transaction('pages', 'readonly');
+      const req = tx.objectStore('pages').getAllKeys();
+      req.onsuccess = () => resolve(req.result || []);
+    });
+    const pageKeys = keys.filter(k => k.startsWith(id + '_'));
+    const tx = this._db.transaction(['books','pages'], 'readwrite');
+    tx.objectStore('books').delete(id);
+    for (const k of pageKeys) tx.objectStore('pages').delete(k);
+    return new Promise(resolve => { tx.oncomplete = () => resolve(); });
+  },
+
+  async savePages(id, blobs) {
+    // 删除旧页面
+    const keys = await new Promise((resolve) => {
+      const tx = this._db.transaction('pages', 'readonly');
+      const req = tx.objectStore('pages').getAllKeys();
+      req.onsuccess = () => resolve(req.result || []);
+    });
+    const old = keys.filter(k => k.startsWith(id + '_'));
+    {
+      const tx = this._db.transaction('pages', 'readwrite');
+      for (const k of old) tx.objectStore('pages').delete(k);
+      await new Promise(r => { tx.oncomplete = () => r(); });
+    }
+    // 分批写入
+    const BATCH = 50;
+    for (let i = 0; i < blobs.length; i += BATCH) {
+      const batch = blobs.slice(i, i + BATCH);
+      const tx = this._db.transaction('pages', 'readwrite');
+      const store = tx.objectStore('pages');
+      for (let j = 0; j < batch.length; j++) {
+        store.put({ key: id + '_' + (i + j), blob: batch[j] });
+      }
+      await new Promise(r => { tx.oncomplete = () => r(); });
+    }
+  },
+
+  async getPage(id, index) {
+    return new Promise((resolve) => {
+      const tx = this._db.transaction('pages', 'readonly');
+      const req = tx.objectStore('pages').get(id + '_' + index);
+      req.onsuccess = () => resolve(req.result ? req.result.blob : null);
+    });
+  }
+};
+
+/* ========================================
+   导入模块
+   ======================================== */
+const Import = {
+  async handleFiles(files) {
+    if (!files || files.length === 0) return;
+    UI.toast('📥 正在导入 ' + files.length + ' 个文件...');
+    let imported = 0;
+    for (const file of files) {
+      if (!file.name.toLowerCase().endsWith('.zip') && !file.name.toLowerCase().endsWith('.cbz')) continue;
+      try {
+        const data = await file.arrayBuffer();
+        const zip = await JSZip.loadAsync(data);
+        // 过滤图片文件并排序
+        const imgFiles = [];
+        zip.forEach((path, entry) => {
+          if (!entry.dir && /\.(png|jpg|jpeg|gif|webp|bmp)$/i.test(path)) {
+            imgFiles.push({ path, entry });
+          }
+        });
+        imgFiles.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+        if (imgFiles.length === 0) continue;
+
+        // 解压所有图片
+        const blobs = [];
+        for (const f of imgFiles) {
+          const ab = await f.entry.async('arraybuffer');
+          blobs.push(new Blob([ab], { type: 'image/' + (f.path.endsWith('.png') ? 'png' : 'jpeg') }));
+        }
+        // 封面是第一张
+        const coverBlob = blobs[0];
+
+        const id = 'book_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+        const book = {
+          id, title: file.name.replace(/\.(zip|cbz)$/i, ''), tags: [],
+          pageCount: blobs.length, fileSize: file.size,
+          addedAt: Date.now(), coverBlob
+        };
+        await DB.savePages(id, blobs);
+        await DB.saveBook(book);
+        imported++;
+      } catch(e) { console.warn('导入失败:', file.name, e); }
+    }
+    UI.toast('✅ 导入 ' + imported + ' 本');
+    if (imported > 0) Bookshelf.render();
+  }
+};
+
+/* ========================================
+   书架模块
+   ======================================== */
+const Bookshelf = {
+  _books: [],
+  _view: localStorage.getItem('comic_view') || 'grid',
+  _sort: localStorage.getItem('comic_sort') || 'default',
+  _page: 0,
+  _pageSize: 100,
+  _selectMode: false,
+  _selected: new Set(),
+  _editingId: null,
+
+  async render() {
+    this._books = await DB.getAllBooks();
+    this._applySort();
+    const total = this._books.length;
+    const pages = Math.ceil(total / this._pageSize);
+    if (this._page >= pages) this._page = Math.max(0, pages - 1);
+    const start = this._page * this._pageSize;
+    const books = this._books.slice(start, start + this._pageSize);
+
+    document.getElementById('bookStats').textContent = total + ' 本';
+    document.getElementById('selectToggleBtn').textContent = this._selectMode ? '☑ 取消' : '☑ 选择';
+
+    const shelf = document.getElementById('bookshelf');
+    const searchTerm = (document.getElementById('searchInput').value || '').toLowerCase();
+    let filtered = books;
+    if (searchTerm) {
+      filtered = books.filter(b => b.title.toLowerCase().includes(searchTerm));
+    }
+
+    if (total === 0) {
+      shelf.innerHTML = `<div class="empty"><div class="icon">📭</div><h2>还没有漫画</h2><p>拖拽 ZIP/CBZ 文件到页面，或点击「📥 导入 ZIP」</p></div>`;
+      document.getElementById('pagination').innerHTML = '';
+      return;
+    }
+
+    let html = '';
+    const cls = this._selectMode ? ' shelf-select' : '';
+    if (this._view === 'grid') {
+      html = '<div class="shelf-grid' + cls + '">';
+      for (const b of filtered) html += this._renderGrid(b);
+      html += '</div>';
+    } else if (this._view === 'list') {
+      html = '<div class="shelf-list' + cls + '">';
+      for (const b of filtered) html += this._renderList(b);
+      html += '</div>';
+    } else {
+      html = '<div class="shelf-compact' + cls + '">';
+      for (const b of filtered) html += this._renderCompact(b);
+      html += '</div>';
+    }
+    shelf.innerHTML = html;
+
+    // 分页
+    let pag = '';
+    if (pages > 1) {
+      pag = `<button onclick="Bookshelf.goPage(0)" ${this._page===0?'disabled':''}>«</button>
+             <button onclick="Bookshelf.goPage(${this._page-1})" ${this._page===0?'disabled':''}>‹</button>
+             <span>${this._page+1} / ${pages}</span>
+             <button onclick="Bookshelf.goPage(${this._page+1})" ${this._page>=pages-1?'disabled':''}>›</button>
+             <button onclick="Bookshelf.goPage(${pages-1})" ${this._page>=pages-1?'disabled':''}>»</button>`;
+    }
+    document.getElementById('pagination').innerHTML = pag;
+
+    // 视图按钮状态
+    ['grid','list','compact'].forEach(v => {
+      const btn = document.getElementById('view' + v.charAt(0).toUpperCase() + v.slice(1));
+      if (btn) btn.classList.toggle('active', this._view === v);
+    });
+  },
+
+  _renderGrid(b) {
+    const sel = this._selected.has(b.id) ? ' selected' : '';
+    const coverHtml = b.coverBlob ? `<img src="${URL.createObjectURL(b.coverBlob)}" alt="">` : '📖';
+    return `<div class="book${sel}" data-id="${b.id}" onclick="Bookshelf.onBookClick(event,'${b.id}')" oncontextmenu="Bookshelf.onContext(event,'${b.id}')">
+      <div class="check">✓</div>
+      <div class="cover">${coverHtml}</div>
+      <div class="info"><div class="title">${UI.esc(b.title)}</div><div class="meta">${b.pageCount}p · ${UI.fmtSize(b.fileSize)}</div></div>
+    </div>`;
+  },
+  _renderList(b) {
+    const sel = this._selected.has(b.id) ? ' selected' : '';
+    const coverHtml = b.coverBlob ? `<img src="${URL.createObjectURL(b.coverBlob)}" alt="">` : '📖';
+    const tags = (b.tags||[]).slice(0,3).map(t => UI.esc(t)).join(' · ');
+    return `<div class="book${sel}" data-id="${b.id}" onclick="Bookshelf.onBookClick(event,'${b.id}')" oncontextmenu="Bookshelf.onContext(event,'${b.id}')">
+      <div class="check">✓</div>
+      <div class="cover">${coverHtml}</div>
+      <div class="info"><div class="title">${UI.esc(b.title)}</div><div class="meta">${b.pageCount} 页 · ${UI.fmtSize(b.fileSize)}</div>${tags?`<div class="tags">🏷️ ${tags}</div>`:''}</div>
+    </div>`;
+  },
+  _renderCompact(b) {
+    const sel = this._selected.has(b.id) ? ' selected' : '';
+    return `<div class="book${sel}" data-id="${b.id}" onclick="Bookshelf.onBookClick(event,'${b.id}')" oncontextmenu="Bookshelf.onContext(event,'${b.id}')">
+      <div class="check">✓</div>
+      <span class="title">${UI.esc(b.title)}</span>
+      <span class="meta">${b.pageCount}p · ${UI.fmtSize(b.fileSize)}</span>
+    </div>`;
+  },
+
+  onBookClick(e, id) {
+    if (this._selectMode) {
+      e.preventDefault();
+      if (this._selected.has(id)) this._selected.delete(id); else this._selected.add(id);
+      this.render();
+      return;
+    }
+    Reader.open(id);
+  },
+
+  onContext(e, id) {
+    e.preventDefault();
+    const menu = document.getElementById('contextMenu');
+    menu.innerHTML = `
+      <button onclick="Bookshelf.editBook('${id}');UI.hideContext()">✎ 编辑</button>
+      <button onclick="Bookshelf.deleteBook('${id}');UI.hideContext()" class="danger">🗑 删除</button>`;
+    menu.classList.add('show');
+    menu.style.left = Math.min(e.clientX, window.innerWidth - 160) + 'px';
+    menu.style.top = Math.min(e.clientY, window.innerHeight - 100) + 'px';
+  },
+
+  editBook(id) {
+    const b = this._books.find(x => x.id === id);
+    if (!b) return;
+    this._editingId = id;
+    document.getElementById('editModalTitle').textContent = '✎ 编辑';
+    document.getElementById('editTitle').value = b.title;
+    document.getElementById('editTags').value = (b.tags||[]).join(', ');
+    document.getElementById('editDeleteBtn').style.display = '';
+    document.getElementById('editModal').classList.add('show');
+  },
+
+  async saveEdit() {
+    const id = this._editingId;
+    const b = this._books.find(x => x.id === id);
+    if (!b) return;
+    b.title = document.getElementById('editTitle').value.trim() || b.title;
+    b.tags = document.getElementById('editTags').value.split(/[,，、]/).map(t=>t.trim()).filter(Boolean);
+    await DB.saveBook(b);
+    UI.closeEdit();
+    this.render();
+  },
+
+  async deleteBook(id) {
+    if (!confirm('确定删除这本漫画？')) return;
+    await DB.deleteBook(id);
+    if (id === Reader._currentBookId) Reader.close(true);
+    this.render();
+    UI.toast('🗑️ 已删除');
+  },
+
+  async deleteSelected() {
+    if (this._selected.size === 0) return;
+    if (!confirm('确定删除选中的 ' + this._selected.size + ' 本漫画？')) return;
+    for (const id of this._selected) await DB.deleteBook(id);
+    this._selected.clear();
+    this.render();
+    UI.toast('🗑️ 已删除');
+  },
+
+  toggleSelect() {
+    this._selectMode = !this._selectMode;
+    this._selected.clear();
+    this.render();
+  },
+
+  setView(v) { this._view = v; localStorage.setItem('comic_view', v); this.render(); },
+  setSort(s) { this._sort = s; localStorage.setItem('comic_sort', s); this.render(); },
+  goPage(p) { this._page = p; this.render(); },
+
+  _applySort() {
+    const s = this._sort;
+    if (s === 'title') this._books.sort((a,b) => a.title.localeCompare(b.title, 'zh'));
+    else if (s === 'pages-asc') this._books.sort((a,b) => a.pageCount - b.pageCount);
+    else if (s === 'pages-desc') this._books.sort((a,b) => b.pageCount - a.pageCount);
+    else if (s === 'size-asc') this._books.sort((a,b) => a.fileSize - b.fileSize);
+    else if (s === 'size-desc') this._books.sort((a,b) => b.fileSize - a.fileSize);
+    else this._books.sort((a,b) => b.addedAt - a.addedAt); // default: newest first
+  },
+
+  // 手动排序
+  showManualSort() {
+    document.getElementById('sortText').value = '';
+    document.getElementById('sortModal').classList.add('show');
+  },
+  applyManualSort() {
+    const text = document.getElementById('sortText').value.trim();
+    if (!text) { UI.closeSort(); return; }
+    const lines = text.split('\n').map(l => l.replace(/^\d+[\.\、\)）]\s*/, '').trim()).filter(Boolean);
+    const ordered = [];
+    const remaining = [...this._books];
+    for (const name of lines) {
+      const idx = remaining.findIndex(b => b.title === name || b.id === name);
+      if (idx >= 0) { ordered.push(remaining[idx]); remaining.splice(idx, 1); }
+    }
+    const result = [...ordered, ...remaining];
+    result.forEach((b, i) => { b._sortOrder = i; });
+    this._books = result;
+    this._sort = 'default';
+    localStorage.setItem('comic_sort', 'default');
+    DB._db || DB.open(); // ensure DB open
+    // 保存排序（通过 updatedAt hack）
+    this._books.forEach(async (b, i) => { b._sortIdx = i; await DB.saveBook(b); });
+    UI.closeSort();
+    this.render();
+    UI.toast('✅ 排序已应用');
+  }
+};
+
+/* ========================================
+   阅读器模块
+   ======================================== */
+const Reader = {
+  _currentBookId: null,
+  _book: null,
+  _page: 0,
+  _mode: 'page', // 'page' | 'scroll'
+  _loadedPages: {},
+  showThumb: false,
+
+  async open(id) {
+    const b = Bookshelf._books.find(x => x.id === id);
+    if (!b) return;
+    this._currentBookId = id;
+    this._book = b;
+    this._page = b._lastPage || 0;
+    this._mode = localStorage.getItem('comic_readermode') || 'page';
+    this._loadedPages = {};
+
+    document.body.classList.add('reader-mode');
+    document.getElementById('modeBtn').textContent = this._mode === 'page' ? '📜 滚动' : '📄 翻页';
+    document.getElementById('progressBar').max = b.pageCount;
+    this.goTo(this._page);
+  },
+
+  close(silent) {
+    // 保存进度
+    if (this._book && this._currentBookId) {
+      this._book._lastPage = this._page;
+      DB.saveBook(this._book);
+    }
+    this._currentBookId = null;
+    this._book = null;
+    this._loadedPages = {};
+    document.body.classList.remove('reader-mode');
+    document.getElementById('readerMain').classList.remove('scroll');
+    if (!silent) Bookshelf.render();
+  },
+
+  async goTo(n) {
+    const total = this._book.pageCount;
+    this._page = Math.max(0, Math.min(n, total - 1));
+    const progress = document.getElementById('progressBar');
+    progress.value = this._page + 1;
+    document.getElementById('progressLabel').textContent = (this._page + 1) + ' / ' + total;
+    document.getElementById('pageInfo').textContent = this._book.title + ' — ' + (this._page + 1) + '/' + total;
+
+    if (this._mode === 'scroll') {
+      await this._loadScroll();
+    } else {
+      await this._loadPage(this._page);
+    }
+  },
+
+  async _loadPage(idx) {
+    const main = document.getElementById('readerMain');
+    main.classList.remove('scroll');
+    const img = document.getElementById('readerImg');
+    const blob = await this._getPageBlob(idx);
+    if (blob) {
+      const url = URL.createObjectURL(blob);
+      img.src = url;
+      // 清理旧 URL
+      if (img._prevUrl) URL.revokeObjectURL(img._prevUrl);
+      img._prevUrl = url;
+    }
+    // 翻页热区
+    let zones = main.querySelectorAll('.reader-hotzone');
+    if (zones.length === 0) {
+      main.innerHTML = '<div class="reader-hotzone left" onclick="event.stopPropagation();Reader.prevPage()"></div><img id="readerImg" src=""><div class="reader-hotzone right" onclick="event.stopPropagation();Reader.nextPage()"></div>';
+      zones = main.querySelectorAll('.reader-hotzone');
+    }
+    zones.forEach(z => z.style.display = '');
+  },
+
+  async _loadScroll() {
+    const main = document.getElementById('readerMain');
+    main.classList.add('scroll');
+    let h = '';
+    for (let i = 0; i < this._book.pageCount; i++) {
+      h += `<div id="page_${i}" style="min-height:200px;background:#111;"></div>`;
+    }
+    main.innerHTML = h;
+
+    // 延迟加载可见页面
+    const loadVisible = async () => {
+      for (let i = 0; i < this._book.pageCount; i++) {
+        const el = document.getElementById('page_' + i);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.top < window.innerHeight * 2 && rect.bottom > -window.innerHeight) {
+          if (!el.querySelector('img')) {
+            const blob = await this._getPageBlob(i);
+            if (blob) {
+              const url = URL.createObjectURL(blob);
+              el.innerHTML = `<img src="${url}" style="width:100%;display:block;">`;
+            }
+          }
+        }
+      }
+    };
+    await loadVisible();
+    main.onscroll = () => loadVisible();
+    // 滚动到当前页
+    const target = document.getElementById('page_' + this._page);
+    if (target) target.scrollIntoView();
+  },
+
+  async _getPageBlob(idx) {
+    if (this._loadedPages[idx]) return this._loadedPages[idx];
+    const blob = await DB.getPage(this._currentBookId, idx);
+    if (blob) this._loadedPages[idx] = blob;
+    return blob;
+  },
+
+  nextPage() { if (this._mode === 'page') this.goTo(this._page + 1); },
+  prevPage() { if (this._mode === 'page') this.goTo(this._page - 1); },
+
+  handleClick(e) {
+    if (this._mode !== 'page') return;
+    if (e.target.tagName === 'IMG') {
+      const rect = e.target.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      if (x > rect.width * 0.65) this.nextPage();
+      else if (x < rect.width * 0.35) this.prevPage();
+    }
+  },
+
+  toggleMode() {
+    this._mode = this._mode === 'page' ? 'scroll' : 'page';
+    localStorage.setItem('comic_readermode', this._mode);
+    document.getElementById('modeBtn').textContent = this._mode === 'page' ? '📜 滚动' : '📄 翻页';
+    this.goTo(this._page);
+  },
+
+  seek(val) {
+    const n = parseInt(val) - 1;
+    if (this._mode === 'page') this.goTo(n);
+    else {
+      this._page = n;
+      document.getElementById('progressLabel').textContent = (n+1) + ' / ' + this._book.pageCount;
+      const target = document.getElementById('page_' + n);
+      if (target) target.scrollIntoView();
+    }
+    // 缩略图
+    if (this.showThumb) this._showThumb(n);
+  },
+
+  async _showThumb(n) {
+    const thumb = document.getElementById('thumbPreview');
+    const blob = await this._getPageBlob(n);
+    if (blob) {
+      thumb.src = URL.createObjectURL(blob);
+      thumb.classList.add('show');
+    }
+  },
+
+  hideThumb() {
+    document.getElementById('thumbPreview').classList.remove('show');
+  },
+
+  // 双指缩放
+  _initZoom() {
+    const img = document.getElementById('readerImg');
+    if (!img) return;
+    let dist0 = 0;
+    img.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        dist0 = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      }
+    });
+    img.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2 && dist0 > 0) {
+        const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        const scale = dist / dist0;
+        img.style.transform = `scale(${Math.max(1, Math.min(scale, 3))})`;
+      }
+    });
+    img.addEventListener('touchend', () => { dist0 = 0; img.style.transform = ''; });
+  }
+};
+
+/* ========================================
+   UI 工具
+   ======================================== */
+const UI = {
+  importFiles() { document.getElementById('fileInput').click(); },
+  importFolder() { document.getElementById('folderInput').click(); },
+  closeEdit() {
+    document.getElementById('editModal').classList.remove('show');
+    Bookshelf._editingId = null;
+  },
+  closeSort() { document.getElementById('sortModal').classList.remove('show'); },
+  hideContext() { document.getElementById('contextMenu').classList.remove('show'); },
+
+  esc(str) { const d = document.createElement('div'); d.textContent = str; return d.innerHTML; },
+  fmtSize(bytes) {
+    if (!bytes) return '0 B';
+    const u = ['B','KB','MB','GB']; let i = 0;
+    let s = bytes;
+    while (s >= 1024 && i < u.length - 1) { s /= 1024; i++; }
+    return s.toFixed(i > 0 ? 1 : 0) + ' ' + u[i];
+  },
+
+  toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2000);
+  }
+};
+
+/* ========================================
+   主题
+   ======================================== */
+const Theme = {
+  init() {
+    const t = localStorage.getItem('comic_theme') || 'dark';
+    if (t === 'light') document.body.classList.add('light');
+    document.getElementById('themeBtn').textContent = t === 'light' ? '☀️' : '🌓';
+  },
+  toggle() {
+    const isLight = document.body.classList.toggle('light');
+    localStorage.setItem('comic_theme', isLight ? 'light' : 'dark');
+    document.getElementById('themeBtn').textContent = isLight ? '☀️' : '🌓';
+  }
+};
+
+/* ========================================
+   键盘快捷键
+   ======================================== */
+document.addEventListener('keydown', (e) => {
+  if (Reader._currentBookId) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') Reader.nextPage();
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') Reader.prevPage();
+    else if (e.key === 'Escape') Reader.close();
+    else if (e.key === 'm' || e.key === 'M') Reader.toggleMode();
+  }
+});
+
+// 拖拽导入
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  const files = e.dataTransfer.files;
+  if (files.length > 0) await Import.handleFiles(files);
+});
+
+// 点击关闭右键菜单
+document.addEventListener('click', () => UI.hideContext());
+
+// 关闭编辑弹窗
+document.getElementById('editModal').addEventListener('click', function(e) { if (e.target === this) UI.closeEdit(); });
+document.getElementById('sortModal').addEventListener('click', function(e) { if (e.target === this) UI.closeSort(); });
+
+/* ========================================
+   初始化
+   ======================================== */
+async function init() {
+  await DB.open();
+  Theme.init();
+  Bookshelf.render();
+  document.getElementById('sortSelect').value = Bookshelf._sort;
+
+  // 初始化缩放
+  Reader._initZoom();
+}
+init();
+</script>
+</body>
+</html>
