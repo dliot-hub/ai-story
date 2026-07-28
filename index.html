@@ -507,7 +507,15 @@ body {
 </aside>
 
 <!-- ========== 主区域 ========== -->
-<main class="main" id="mainContent"></main>
+<main class="main" id="mainContent">
+  <!-- 顶部快捷入口，所有页面都看得见 -->
+  <div style="padding:6px 16px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;gap:8px;flex-shrink:0;" id="quickNav">
+    <a href="comic-reader.html" style="color:var(--accent);text-decoration:none;font-size:0.78rem;font-weight:600;">📖 漫画</a>
+    <a href="ai-chat.html" style="color:var(--text2);text-decoration:none;font-size:0.78rem;">💬 问答</a>
+  </div>
+  <div style="flex:1;overflow:hidden;display:flex;flex-direction:column;" id="mainInner">
+  </div>
+</main>
 
 <!-- ========== 设置弹窗 ========== -->
 <div class="modal-overlay" id="settingsModal">
@@ -1001,7 +1009,7 @@ const UI = {
   },
 
   renderDefault() {
-    const main = document.getElementById('mainContent');
+    const main = document.getElementById('mainInner');
     const cards = Storage.getCards();
     this.currentCardId = null;
     Storage.set('current_card_id', null);
@@ -1109,7 +1117,7 @@ const UI = {
     this.tempCover = '📖';
     this.tempWorldBook = [];
     this.tempCustomFields = [];
-    const main = document.getElementById('mainContent');
+    const main = document.getElementById('mainInner');
     main.innerHTML = `<div class="form-container"><h2>📝 创建角色卡</h2>${this.formSections({})}
       <div class="form-actions"><button class="btn-primary" onclick="UI.saveCard()">💾 保存</button><button class="btn-secondary" onclick="UI.renderDefault()">取消</button></div></div>`;
     this.renderCardList();
@@ -1124,7 +1132,7 @@ const UI = {
     this.tempCover = card.cover || '📖';
     this.tempWorldBook = JSON.parse(JSON.stringify(card.worldBook || []));
     this.tempCustomFields = JSON.parse(JSON.stringify(card.customFields || []));
-    const main = document.getElementById('mainContent');
+    const main = document.getElementById('mainInner');
     main.innerHTML = `<div class="form-container"><h2>✎ 编辑角色卡</h2>${this.formSections(card)}
       <div class="form-actions"><button class="btn-primary" onclick="UI.saveCard('${cardId}')">💾 更新</button><button class="btn-secondary" onclick="UI.openCard('${cardId}')">取消</button></div></div>`;
     this.renderWorldBookSection();
@@ -1383,7 +1391,7 @@ const UI = {
     if (!card) { this.renderDefault(); return; }
 
     const history = card.storyHistory || [];
-    const main = document.getElementById('mainContent');
+    const main = document.getElementById('mainInner');
     const cid = this.escAttr(card.id);
     main.innerHTML = `
       <div class="game-container">
@@ -1904,7 +1912,7 @@ const Marketplace = {
 
   // 浏览广场
   async browse() {
-    const main = document.getElementById('mainContent');
+    const main = document.getElementById('mainInner');
     main.innerHTML = '<div class="form-container"><h2>🏪 角色卡广场</h2><div style="text-align:center;padding:40px;color:var(--text-secondary);">⏳ 加载中...</div></div>';
     try {
       const resp = await fetch(`${this.BASE}/rest/v1/public_cards?select=*&order=created_at.desc&limit=50`, {
