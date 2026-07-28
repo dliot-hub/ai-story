@@ -221,8 +221,8 @@ body.reader-mode .pagination { display:none; }
 <div class="topbar" id="topbar">
   <h1>📖 Comic Reader</h1>
   <a href="index.html" title="回 Story Weaver">📜 故事</a>
+  <button onclick="FS.chooseFolder()" id="btnFolder" title="选文件夹直读，不占空间">📂 打开文件夹</button>
   <button onclick="UI.importFiles()">📥 导入 ZIP</button>
-  <button onclick="UI.importFolder()">📁 导入文件夹</button>
   <input type="text" id="searchInput" placeholder="🔍 搜索…" oninput="Bookshelf.render()">
   <select id="sortSelect" onchange="Bookshelf.setSort(this.value)" style="padding:5px 8px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-size:0.75rem;">
     <option value="default">默认排序</option>
@@ -391,7 +391,102 @@ const DB = {
 };
 
 /* ========================================
-   导入模块
+   文件系统直读（零存储占用）
+   ======================================== */
+const FS = {
+  _dirHandle: null,
+
+  async chooseFolder() {
+    if (!window.showDirectoryPicker) { UI.toast('⚠️ 浏览器不支持，请用 Chrome/Edge，或使用「导入 ZIP」'); return; }
+    try {
+      const handle = await showDirectoryPicker({ mode: 'read' });
+      this._dirHandle = handle;
+      // 保存到 IndexedDB
+      await new Promise((resolve, reject) => {
+        const req = indexedDB.open('ComicReader', 2);
+        req.onsuccess = async (e) => {
+          const db = e.target.result;
+          const tx = db.transaction('books', 'readwrite');
+          const store = tx.objectStore('books');
+          // 存储目录引用
+          await store.put({ id: '__dir_handle__', handle: handle, _type: 'dir_ref' });
+          tx.oncomplete = () => resolve();
+        };
+        req.onerror = () => reject(req.error);
+      });
+      UI.toast('📂 正在扫描文件夹...');
+      await this._scanFolder(handle);
+      Bookshelf.render();
+      UI.toast('✅ 扫描完成');
+    } catch(e) {
+      if (e.name !== 'AbortError') UI.toast('❌ ' + e.message);
+    }
+  },
+
+  async _scanFolder(dirHandle) {
+    const books = [];
+    for await (const [name, handle] of dirHandle.entries()) {
+      if (handle.kind === 'file' && /\.(zip|cbz)$/i.test(name)) {
+        const file = await handle.getFile();
+        books.push({ handle, name, size: file.size });
+      }
+    }
+    if (books.length === 0) { UI.toast('⚠️ 文件夹里没找到 ZIP/CBZ 文件'); return; }
+
+    for (const b of books) {
+      try {
+        const file = await b.handle.getFile();
+        const zip = await JSZip.loadAsync(await file.arrayBuffer());
+        const imgFiles = [];
+        zip.forEach((path, entry) => {
+          if (!entry.dir && /\.(png|jpg|jpeg|gif|webp|bmp)$/i.test(path)) imgFiles.push({ path, entry });
+        });
+        imgFiles.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+        if (imgFiles.length === 0) continue;
+
+        // 只提取封面
+        const coverAb = await imgFiles[0].entry.async('arraybuffer');
+        const coverBlob = new Blob([coverAb], { type: 'image/jpeg' });
+
+        const id = 'fs_' + b.name.replace(/\.(zip|cbz)$/i, '').replace(/[^a-zA-Z0-9一-龥]/g, '_');
+        const book = {
+          id, title: b.name.replace(/\.(zip|cbz)$/i, ''),
+          tags: [], pageCount: imgFiles.length, fileSize: b.size,
+          addedAt: Date.now(), coverBlob,
+          _source: 'fs', _handle: b.handle
+        };
+        await DB.saveBook(book);
+      } catch(e) { console.warn('扫描失败:', b.name, e); }
+    }
+  },
+
+  async restoreHandle() {
+    if (this._dirHandle) return true;
+    try {
+      const db = await new Promise((resolve, reject) => {
+        const req = indexedDB.open('ComicReader', 2);
+        req.onsuccess = (e) => resolve(e.target.result);
+        req.onerror = () => reject(req.error);
+      });
+      const data = await new Promise((resolve) => {
+        const tx = db.transaction('books', 'readonly');
+        const req = tx.objectStore('books').get('__dir_handle__');
+        req.onsuccess = () => resolve(req.result);
+      });
+      if (data && data.handle) {
+        // 验证权限
+        const opts = { mode: 'read' };
+        const ok = await data.handle.queryPermission(opts) === 'granted' ||
+                   await data.handle.requestPermission(opts) === 'granted';
+        if (ok) { this._dirHandle = data.handle; return true; }
+      }
+    } catch(e) {}
+    return false;
+  }
+};
+
+/* ========================================
+   导入模块（IndexedDB 存储方式，兼容旧浏览器）
    ======================================== */
 const Import = {
   async handleFiles(files) {
@@ -759,9 +854,51 @@ const Reader = {
 
   async _getPageBlob(idx) {
     if (this._loadedPages[idx]) return this._loadedPages[idx];
+
+    if (this._book._source === 'fs') {
+      // 文件系统直读：从 ZIP handle 按需解压
+      return await this._readFromFS(idx);
+    }
+
+    // IndexedDB 模式
     const blob = await DB.getPage(this._currentBookId, idx);
     if (blob) this._loadedPages[idx] = blob;
     return blob;
+  },
+
+  async _readFromFS(idx) {
+    // 缓存前后 3 页
+    const start = Math.max(0, idx - 2);
+    const end = Math.min(this._book.pageCount - 1, idx + 2);
+    if (!this._fsZip) {
+      const file = await this._book._handle.getFile();
+      this._fsZip = await JSZip.loadAsync(await file.arrayBuffer());
+    }
+    // 收集所有图片
+    if (!this._fsImages) {
+      const imgFiles = [];
+      this._fsZip.forEach((path, entry) => {
+        if (!entry.dir && /\.(png|jpg|jpeg|gif|webp|bmp)$/i.test(path)) imgFiles.push({ path, entry });
+      });
+      imgFiles.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+      this._fsImages = imgFiles;
+    }
+    // 加载范围
+    for (let i = start; i <= end; i++) {
+      if (!this._loadedPages[i] && i < this._fsImages.length) {
+        const ab = await this._fsImages[i].entry.async('arraybuffer');
+        this._loadedPages[i] = new Blob([ab], { type: 'image/jpeg' });
+      }
+    }
+    // 清理远处页面
+    for (const k of Object.keys(this._loadedPages)) {
+      if (Math.abs(parseInt(k) - idx) > 5) delete this._loadedPages[k];
+    }
+    // 释放 ZIP 减少内存（10秒后）
+    clearTimeout(this._fsTimer);
+    this._fsTimer = setTimeout(() => { this._fsZip = null; this._fsImages = null; }, 10000);
+
+    return this._loadedPages[idx] || null;
   },
 
   nextPage() { if (this._mode === 'page') this.goTo(this._page + 1); },
@@ -909,6 +1046,16 @@ document.getElementById('sortModal').addEventListener('click', function(e) { if 
 async function init() {
   await DB.open();
   Theme.init();
+
+  // 不支持文件夹 API 的浏览器隐藏按钮
+  if (!window.showDirectoryPicker) {
+    const btn = document.getElementById('btnFolder');
+    if (btn) btn.style.display = 'none';
+  } else {
+    // 尝试恢复文件夹权限
+    FS.restoreHandle();
+  }
+
   Bookshelf.render();
   document.getElementById('sortSelect').value = Bookshelf._sort;
 
