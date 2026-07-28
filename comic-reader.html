@@ -118,7 +118,7 @@ body.reader-mode { background: #000; }
 .reader { display:none; flex:1; flex-direction:column; background:#000; }
 body.reader-mode .topbar { display:none; }
 body.reader-mode .bookshelf { display:none; }
-body.reader-mode .reader { display:flex; }
+body.reader-mode .reader { display:flex; position:fixed; top:0;left:0;right:0;bottom:0; z-index:50; }
 body.reader-mode .pagination { display:none; }
 
 .reader-top {
@@ -801,22 +801,18 @@ const Reader = {
   async _loadPage(idx) {
     const main = document.getElementById('readerMain');
     main.classList.remove('scroll');
+    // 确保 DOM 结构正确
+    if (!document.getElementById('readerImg')) {
+      main.innerHTML = '<div class="reader-hotzone left" onclick="event.stopPropagation();Reader.prevPage()"></div><img id="readerImg" src="" alt=""><div class="reader-hotzone right" onclick="event.stopPropagation();Reader.nextPage()"></div>';
+    }
     const img = document.getElementById('readerImg');
     const blob = await this._getPageBlob(idx);
-    if (blob) {
+    if (blob && img) {
       const url = URL.createObjectURL(blob);
       img.src = url;
-      // 清理旧 URL
       if (img._prevUrl) URL.revokeObjectURL(img._prevUrl);
       img._prevUrl = url;
     }
-    // 翻页热区
-    let zones = main.querySelectorAll('.reader-hotzone');
-    if (zones.length === 0) {
-      main.innerHTML = '<div class="reader-hotzone left" onclick="event.stopPropagation();Reader.prevPage()"></div><img id="readerImg" src=""><div class="reader-hotzone right" onclick="event.stopPropagation();Reader.nextPage()"></div>';
-      zones = main.querySelectorAll('.reader-hotzone');
-    }
-    zones.forEach(z => z.style.display = '');
   },
 
   async _loadScroll() {
