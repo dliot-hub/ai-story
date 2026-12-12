@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AI 文字互动游戏引擎</title>
+<title>AI 问答 - Story Weaver</title>
 <style>
 :root {
   --bg: #0f0f1a; --surface: #1a1a2e; --accent: #c9a96e;
@@ -11,366 +11,321 @@
   --radius: 10px;
 }
 * { margin:0; padding:0; box-sizing:border-box; }
-body { font-family: -apple-system, sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; line-height: 1.7; }
-.topbar { padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; z-index: 10; }
-.topbar h1 { font-size: 1rem; color: var(--accent); }
-.topbar button { background: transparent; border: 1px solid var(--border); color: var(--text); padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; margin-left: 5px; }
-.topbar button:hover { border-color: var(--accent); color: var(--accent); }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg); color: var(--text); height: 100vh; height: 100dvh;
+  display: flex; flex-direction: column; overflow: hidden; line-height: 1.7;
+}
 
-/* 地图区域 */
-#map-panel { height: 200px; background: #141424; border-bottom: 1px solid var(--border); position: relative; display: flex; justify-content: center; align-items: center; flex-shrink: 0; overflow: hidden; }
-#map-svg { width: 100%; height: 100%; }
-.map-line { stroke: #4a4a6a; stroke-width: 4; stroke-dasharray: 6 4; }
-.map-node { fill: var(--surface); stroke: #4a4a6a; stroke-width: 4; cursor: pointer; transition: 0.2s; }
-.map-node.active { fill: var(--accent); stroke: var(--accent); filter: drop-shadow(0 0 8px var(--accent)); }
-.map-node.reachable { stroke: var(--accent); cursor: pointer; }
-.map-text { fill: var(--text); font-size: 12px; text-anchor: middle; pointer-events: none; font-weight: bold; }
-.map-text.active { fill: #1a1a2e; }
+/* 顶栏 */
+.topbar {
+  padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+}
+.topbar h1 { font-size: 1rem; color: var(--accent); display: flex; align-items: center; gap: 8px; }
+.topbar a { color: var(--text-secondary); text-decoration: none; font-size: 0.8rem; }
+.topbar a:hover { color: var(--accent); }
 
-/* 聊天气泡 */
+/* 聊天区 */
 .chat-scroll { flex:1; overflow-y:auto; padding:20px; }
+.chat-scroll::-webkit-scrollbar { width:4px; }
+.chat-scroll::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
 .msg { margin-bottom:18px; max-width:85%; animation: fadeIn 0.3s; }
 @keyframes fadeIn { from{opacity:0;transform:translateY(6px);} to{opacity:1;transform:translateY(0);} }
+
 .msg-user { margin-left:auto; }
 .msg-user .bubble { background:var(--accent); color:#1a1a2e; border-radius:var(--radius) var(--radius) 4px var(--radius); }
 .msg-ai .bubble { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius) var(--radius) var(--radius) 4px; }
-.msg-system { margin: 10px auto; text-align: center; font-size: 0.75rem; color: var(--text-secondary); background: var(--surface); padding: 4px 12px; border-radius: 20px; display: table; }
 .bubble { padding:12px 16px; font-size:0.92rem; line-height:1.7; white-space:pre-wrap; word-break:break-word; }
 .msg-label { font-size:0.7rem; color:var(--text-secondary); margin-bottom:4px; }
+.msg-user .msg-label { text-align:right; }
+.bubble-row { display:flex; align-items:flex-end; gap:6px; }
+.msg-user .bubble-row { justify-content:flex-end; }
+.btn-copy {
+  opacity:0; background:none; border:1px solid var(--border); color:var(--text-secondary);
+  padding:2px 7px; border-radius:4px; cursor:pointer; font-size:0.65rem; transition:all 0.2s; flex-shrink:0;
+}
+.bubble-row:hover .btn-copy { opacity:1; }
+.btn-copy:hover { color:var(--accent); border-color:var(--accent); }
+.btn-del {
+  opacity:0; background:none; border:1px solid transparent; color:var(--text-secondary);
+  padding:2px 6px; border-radius:4px; cursor:pointer; font-size:0.65rem; transition:all 0.2s; flex-shrink:0;
+}
+.bubble-row:hover .btn-del { opacity:1; }
+.btn-del:hover { color:var(--danger); border-color:var(--danger); }
 
-/* 选项区 */
-#options-container { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; padding: 0 20px; }
-.option-btn { background: transparent; border: 1px solid var(--accent); color: var(--accent); padding: 10px; border-radius: var(--radius); text-align: left; cursor: pointer; transition: 0.2s; font-size: 0.9rem; }
-.option-btn:hover { background: rgba(201, 169, 110, 0.1); }
+/* 等待动画 */
+.typing-dot { display:inline-flex; gap:4px; padding:4px 0; }
+.typing-dot span { width:6px;height:6px;background:var(--accent);border-radius:50%;animation:bounce 1.2s infinite; }
+.typing-dot span:nth-child(2){animation-delay:0.2s;}
+.typing-dot span:nth-child(3){animation-delay:0.4s;}
+@keyframes bounce {0%,60%,100%{transform:translateY(0);}30%{transform:translateY(-6px);}}
 
-.input-bar { flex-shrink:0; padding:10px 20px calc(10px + env(safe-area-inset-bottom, 8px)); background:#1f1f38; border-top:2px solid var(--accent); display:flex; gap:8px; }
-.input-bar input { flex:1; padding:11px 16px; background:var(--bg); border:1px solid var(--border); border-radius:var(--radius); color:var(--text); font-size:0.92rem; outline:none; }
-.input-bar button { padding:10px 20px; background:var(--accent); color:#1a1a2e; border:none; border-radius:var(--radius); font-weight:600; cursor:pointer; }
+/* 输入栏 */
+.input-bar {
+  flex-shrink:0; padding:10px 20px calc(10px + env(safe-area-inset-bottom, 8px));
+  background:#1f1f38; border-top:2px solid var(--accent); display:flex; gap:8px;
+}
+.input-bar input {
+  flex:1; padding:11px 16px; background:var(--bg); border:1px solid var(--border);
+  border-radius:var(--radius); color:var(--text); font-size:0.92rem; outline:none; font-family:inherit;
+}
+.input-bar input:focus { border-color:var(--accent); }
+.input-bar input::placeholder { color:var(--text-secondary); opacity:0.5; }
+.input-bar button {
+  padding:10px 20px; background:var(--accent); color:#1a1a2e; border:none; border-radius:var(--radius);
+  font-weight:600; cursor:pointer; font-size:0.9rem; white-space:nowrap; flex-shrink:0;
+}
+.input-bar button:hover { background:#d4b87a; }
+.input-bar button:disabled { opacity:0.4; cursor:not-allowed; }
 
-/* 弹窗通用 */
-.modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 100; justify-content: center; align-items: center; padding: 20px; }
-.modal-content { background: var(--surface); padding: 20px; border-radius: var(--radius); width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
-.modal-content h2 { font-size: 1.1rem; color: var(--accent); margin-bottom: 15px; }
-.modal-content label { font-size: 0.85rem; color: var(--text-secondary); display: block; margin-top: 10px; }
-.modal-content textarea, .modal-content input, .modal-content select { width: 100%; padding: 8px; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 4px; margin-top: 5px; font-family: inherit; }
-.modal-content button { margin-top: 15px; width: 100%; padding: 10px; background: var(--accent); color: #1a1a2e; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; }
+/* 空状态 */
+.empty-state { text-align:center; padding:60px 20px; color:var(--text-secondary); }
+.empty-state .icon { font-size:3rem; margin-bottom:12px; }
+.empty-state h2 { font-size:1.2rem; color:var(--text); margin-bottom:6px; }
+.empty-state p { font-size:0.85rem; max-width:360px; margin:0 auto; }
+
+/* 设置 */
+.settings-bar { padding:8px 20px; background:var(--surface); border-bottom:1px solid var(--border); display:flex; align-items:center; gap:10px; flex-shrink:0; }
+.settings-bar input { flex:1; padding:6px 10px; background:var(--bg); border:1px solid var(--border); border-radius:4px; color:var(--text); font-size:0.78rem; outline:none; max-width:220px; }
+.settings-bar input:focus { border-color:var(--accent); }
+.settings-bar button { padding:5px 12px; background:transparent; border:1px solid var(--border); color:var(--text-secondary); border-radius:4px; cursor:pointer; font-size:0.75rem; }
+.settings-bar button:hover { color:var(--text); border-color:var(--text-secondary); }
+.settings-bar button.active { background:var(--accent); color:#1a1a2e; border-color:var(--accent); }
+
+/* 响应式 */
+@media(max-width:768px) {
+  .chat-scroll { padding:12px; }
+  .input-bar { padding:8px 12px calc(8px + env(safe-area-inset-bottom,8px)); }
+  .msg { max-width:92%; }
+  .settings-bar { flex-wrap:wrap; }
+}
 </style>
 </head>
 <body>
 
-<div class="topbar">
-  <h1>🎭 AI 互动剧场</h1>
-  <div>
-    <button onclick="Game.openSettings()">⚙️ 设定</button>
-    <button onclick="Game.openMapEditor()">🗺️ 编辑地图</button>
-    <button onclick="Game.clearAll()">🗑 重开</button>
-  </div>
+<div class="settings-bar" id="settingsBar">
+  <input type="password" id="apiKeyInput" placeholder="DeepSeek API Key">
+  <button onclick="Chat.saveKey()">保存 Key</button>
+  <button id="clearBtn" onclick="Chat.clearHistory()">🗑 清空记录</button>
+  <a href="index.html" style="font-size:0.75rem;color:var(--text-secondary);margin-left:auto;text-decoration:none;">📖 回故事</a>
 </div>
 
-<!-- 立体空间地图 -->
-<div id="map-panel"><svg id="map-svg" viewBox="0 0 500 200"></svg></div>
+<div class="topbar">
+  <h1>💬 AI 问答</h1>
+  <a href="index.html">📖 Story Weaver</a>
+</div>
 
-<div class="chat-scroll" id="chatScroll"></div>
-<div id="options-container"></div>
+<div class="chat-scroll" id="chatScroll">
+  <div class="empty-state">
+    <div class="icon">🤖</div>
+    <h2>随便问</h2>
+    <p>DeepSeek 回答任何问题。与故事模式共享 API Key。</p>
+  </div>
+</div>
 
 <div class="input-bar">
-  <input type="text" id="msgInput" placeholder="你准备怎么做？" onkeydown="if(event.key==='Enter'){Game.send()}">
-  <button id="sendBtn" onclick="Game.send()">发送 ➤</button>
-</div>
-
-<!-- 设定弹窗 -->
-<div class="modal" id="settingsModal">
-  <div class="modal-content">
-    <h2>⚙️ 设定面板</h2>
-    <label>API Key</label><input type="password" id="apiKeyInput" placeholder="输入 DeepSeek API Key">
-    <label>世界观设定</label><textarea id="worldInput" rows="2"></textarea>
-    <label>角色卡（NPC设定）</label><textarea id="charInput" rows="3"></textarea>
-    <button onclick="Game.saveSettings()">保存并关闭</button>
-  </div>
-</div>
-
-<!-- 地图编辑器弹窗 -->
-<div class="modal" id="mapEditorModal">
-  <div class="modal-content">
-    <h2>🗺️ 地图编辑器</h2>
-    <p style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:10px;">添加新地点，系统会自动帮你排版位置。</p>
-    
-    <label>新地点名称</label>
-    <input type="text" id="newNodeName" placeholder="比如：地下室、后花园">
-    
-    <label>与哪个地点相连？</label>
-    <select id="newNodeLink"></select>
-    
-    <button onclick="Game.addMapNode()">➕ 添加地点</button>
-    <button onclick="document.getElementById('mapEditorModal').style.display='none'" style="background:transparent; border:1px solid var(--border); color:var(--text); margin-top:5px;">取消</button>
-  </div>
+  <input type="text" id="msgInput" placeholder="输入问题… Enter 发送（Shift+Enter 换行）"
+    onkeydown="if(event.key==='Enter'&&!event.shiftKey){Chat.send()}">
+  <button id="sendBtn" onclick="Chat.send()">发送 ➤</button>
 </div>
 
 <script>
-// 默认初始地图数据
-let mapData = JSON.parse(localStorage.getItem('game_map_data')) || {
-  current: "大厅", 
-  nodes: {
-    "大厅": { x: 250, y: 100, links: ["走廊", "大门"] },
-    "大门": { x: 100, y: 100, links: ["大厅"] },
-    "走廊": { x: 400, y: 100, links: ["大厅"] }
-  }
-};
+const STORAGE_KEY = 'ai_chat_history_v1';
 
-const Game = {
-  history: [], memory: "", isStreaming: false,
+const Chat = {
+  history: [],
+  isStreaming: false,
 
-  init() {
-    document.getElementById('apiKeyInput').value = localStorage.getItem('ai_api_key') || '';
-    document.getElementById('worldInput').value = localStorage.getItem('ai_world') || '';
-    document.getElementById('charInput').value = localStorage.getItem('ai_char') || '';
-    this.history = JSON.parse(localStorage.getItem('ai_history') || '[]');
-    this.memory = localStorage.getItem('ai_memory') || '';
+  loadHistory() {
+    try { this.history = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+    catch { this.history = []; }
+  },
+
+  saveHistory() {
+    // 最多保留 200 条
+    if (this.history.length > 200) this.history = this.history.slice(-200);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(this.history));
+  },
+
+  saveKey() {
+    const key = document.getElementById('apiKeyInput').value.trim();
+    localStorage.setItem('api_key', key);
     this.render();
-    this.renderMap();
+    this.toast('✅ Key 已保存');
   },
 
-  openSettings() { document.getElementById('settingsModal').style.display = 'flex'; },
-  openMapEditor() {
-    // 刷新下拉列表
-    const sel = document.getElementById('newNodeLink');
-    sel.innerHTML = '';
-    Object.keys(mapData.nodes).forEach(name => {
-      sel.innerHTML += `<option value="${name}">${name}</option>`;
-    });
-    document.getElementById('mapEditorModal').style.display = 'flex';
-  },
-
-  saveSettings() {
-    localStorage.setItem('ai_api_key', document.getElementById('apiKeyInput').value.trim());
-    localStorage.setItem('ai_world', document.getElementById('worldInput').value.trim());
-    localStorage.setItem('ai_char', document.getElementById('charInput').value.trim());
-    document.getElementById('settingsModal').style.display = 'none';
-  },
-
-  addMapNode() {
-    const name = document.getElementById('newNodeName').value.trim();
-    const linkTo = document.getElementById('newNodeLink').value;
-    if (!name) return alert("请输入地点名称");
-    if (mapData.nodes[name]) return alert("地点已存在");
-
-    // 自动生成坐标：排成网格布局
-    const count = Object.keys(mapData.nodes).length;
-    const newX = 50 + (count % 4) * 100;
-    const newY = 50 + Math.floor(count / 4) * 80;
-
-    // 添加新节点，并自动建立双向连接
-    mapData.nodes[name] = { x: newX, y: newY, links: [linkTo] };
-    if (mapData.nodes[linkTo] && !mapData.nodes[linkTo].links.includes(name)) {
-      mapData.nodes[linkTo].links.push(name);
-    }
-
-    localStorage.setItem('game_map_data', JSON.stringify(mapData));
-    this.renderMap();
-    document.getElementById('newNodeName').value = '';
-    document.getElementById('mapEditorModal').style.display = 'none';
-  },
-
-  renderMap() {
-    const svg = document.getElementById('map-svg');
-    svg.innerHTML = '';
-    const currentNode = mapData.current;
-    const reachableNodes = mapData.nodes[currentNode].links;
-
-    Object.keys(mapData.nodes).forEach(nodeName => {
-      const node = mapData.nodes[nodeName];
-      node.links.forEach(targetName => {
-        if (mapData.nodes[targetName]) {
-          const target = mapData.nodes[targetName];
-          const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-          line.setAttribute('x1', node.x); line.setAttribute('y1', node.y);
-          line.setAttribute('x2', target.x); line.setAttribute('y2', target.y);
-          line.setAttribute('class', 'map-line');
-          svg.appendChild(line);
-        }
-      });
-    });
-
-    Object.keys(mapData.nodes).forEach(nodeName => {
-      const node = mapData.nodes[nodeName];
-      const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      circle.setAttribute('cx', node.x); circle.setAttribute('cy', node.y); circle.setAttribute('r', 18);
-      circle.setAttribute('class', `map-node ${nodeName === currentNode ? 'active' : ''} ${reachableNodes.includes(nodeName) ? 'reachable' : ''}`);
-      if (reachableNodes.includes(nodeName)) {
-        circle.onclick = () => this.moveTo(nodeName);
-      }
-      
-      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      text.setAttribute('x', node.x); text.setAttribute('y', node.y + 5);
-      text.setAttribute('class', `map-text ${nodeName === currentNode ? 'active' : ''}`);
-      text.textContent = nodeName;
-
-      svg.appendChild(circle);
-      svg.appendChild(text);
-    });
-  },
-
-  moveTo(targetNode) {
+  clearHistory() {
     if (this.isStreaming) return;
-    mapData.current = targetNode;
-    this.renderMap();
-    localStorage.setItem('game_map_data', JSON.stringify(mapData));
-    
-    const systemMsg = `[系统提示：玩家移动到了「${targetNode}」。请根据新环境描写场景。]`;
-    this.send(systemMsg, true); 
+    this.history = [];
+    this.saveHistory();
+    this.render();
+    this.toast('🗑️ 已清空');
   },
 
-  async send(text = null, isSystem = false) {
+  send() {
     if (this.isStreaming) return;
     const input = document.getElementById('msgInput');
-    const content = text || input.value.trim();
-    if (!content) return;
-    if (!text) input.value = '';
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
 
-    const apiKey = localStorage.getItem('ai_api_key');
-    if (!apiKey) { alert("请先在 ⚙️ 设置中填入 API Key"); return; }
+    const apiKey = localStorage.getItem('api_key');
+    if (!apiKey) {
+      this.toast('⚠️ 请先设置 API Key');
+      document.getElementById('settingsBar').scrollIntoView();
+      return;
+    }
 
-    this.history.push({ role: 'user', content: content, isSystem });
+    // 添加用户消息
+    this.history.push({ role: 'user', content: text, time: Date.now() });
+    this.saveHistory();
     this.render();
     this.scrollBottom();
 
+    // 启动 AI 流式
     this.isStreaming = true;
     document.getElementById('sendBtn').disabled = true;
-    document.getElementById('options-container').innerHTML = '';
 
-    const world = localStorage.getItem('ai_world') || "一个普通的异世界";
-    const char = localStorage.getItem('ai_char') || "一个神秘的向导";
-    const systemPrompt = `你是一个文字互动游戏的主持人（DM）。
-【世界观】：${world}
-【角色】：${char}
-【当前地点】：${mapData.current}
-【前情记忆】：${this.memory || "无，故事刚刚开始。"}
+    let fullResponse = '';
+    // 构建消息（最近 20 轮）
+    const messages = this.history.slice(-20).map(h => ({ role: h.role, content: h.content }));
 
-【核心规则】：
-1. 严格扮演角色，可拒绝、可生气。
-2. 玩家发来[系统提示：玩家移动到了XX]时，请直接描写新地点的环境。
-3. **重要**：在回复的最后，必须用 JSON 数组格式提供 2-3 个行动选项。
-格式严格如下（不要输出多余字符）：
-\`\`\`json
-["[行动选项1]", "[行动选项2]"]
-\`\`\``;
-
-    let messages = [{ role: 'system', content: systemPrompt }];
-    messages = messages.concat(this.history.slice(-10).map(h => ({role: h.role, content: h.content})));
-
-    try {
-      const response = await fetch('https://api.deepseek.com/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
-        body: JSON.stringify({ model: 'deepseek-chat', messages: messages, stream: true })
-      });
-
+    fetch('https://api.deepseek.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+      body: JSON.stringify({ model: localStorage.getItem('model') || 'deepseek-chat', messages, stream: true })
+    }).then(async response => {
+      if (!response.ok) {
+        let err = `API 错误 (${response.status})`;
+        try { const b = await response.json(); err = b.error?.message || err; } catch {}
+        throw new Error(err);
+      }
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
-      let fullResponse = '';
+      let buffer = '';
 
-      this.history.push({ role: 'assistant', content: '', isSystem: false });
+      // 添加空的 AI 消息占位
+      this.history.push({ role: 'assistant', content: '', time: Date.now() });
       this.render();
+      this.scrollBottom();
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split('\n');
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n'); buffer = lines.pop() || '';
         for (const line of lines) {
-          if (line.trim().startsWith('data: ') && line.trim() !== 'data: [DONE]') {
-            try {
-              const data = JSON.parse(line.trim().slice(6));
-              const content = data.choices[0].delta.content || '';
-              fullResponse += content;
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith('data: ')) continue;
+          const ds = trimmed.slice(6);
+          if (ds === '[DONE]') continue;
+          try {
+            const p = JSON.parse(ds);
+            const c = p.choices?.[0]?.delta?.content;
+            if (c) {
+              fullResponse += c;
               this.history[this.history.length - 1].content = fullResponse;
               this.updateLastBubble(fullResponse);
-            } catch (e) {}
-          }
+              this.scrollBottom();
+            }
+          } catch {}
         }
       }
-      this.processResponse(fullResponse);
+      this.saveHistory();
       this.isStreaming = false;
       document.getElementById('sendBtn').disabled = false;
-    } catch (e) {
-      alert('请求失败: ' + e.message);
+    }).catch(e => {
       this.isStreaming = false;
       document.getElementById('sendBtn').disabled = false;
-    }
-  },
-
-  processResponse(fullText) {
-    let displayText = fullText;
-    let options = [];
-    const jsonMatch = fullText.match(/```json\s*([\s\S]*?)\s*```/);
-    if (jsonMatch) {
-      try {
-        options = JSON.parse(jsonMatch[1]);
-        displayText = fullText.replace(jsonMatch[0], '').trim();
-        this.history[this.history.length - 1].content = displayText;
-        this.updateLastBubble(displayText);
-      } catch (e) {}
-    }
-
-    const optContainer = document.getElementById('options-container');
-    optContainer.innerHTML = '';
-    options.forEach(opt => {
-      const btn = document.createElement('button');
-      btn.className = 'option-btn';
-      btn.textContent = opt;
-      btn.onclick = () => { optContainer.innerHTML = ''; this.send(opt); };
-      optContainer.appendChild(btn);
-    });
-
-    this.saveHistory();
-    if (this.history.length >= 6) this.autoSummarize();
-  },
-
-  async autoSummarize() {
-    const apiKey = localStorage.getItem('ai_api_key');
-    const recentText = this.history.slice(-6).map(h => h.role + ":" + h.content).join("\n");
-    const sumPrompt = `总结这段对话的最新【前情提要】。要求精简，保留关键事件、角色好感度变化。结合上期记忆：${this.memory}`;
-    
-    fetch('https://api.deepseek.com/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
-      body: JSON.stringify({ model: 'deepseek-chat', messages: [{ role: 'system', content: sumPrompt }, { role: 'user', content: recentText }] })
-    }).then(res => res.json()).then(data => {
-      this.memory = data.choices[0].message.content;
-      localStorage.setItem('ai_memory', this.memory);
-      if (this.history.length > 10) { this.history = this.history.slice(-6); this.saveHistory(); }
-    }).catch(e => {});
-  },
-
-  saveHistory() { localStorage.setItem('ai_history', JSON.stringify(this.history)); },
-
-  render() {
-    const container = document.getElementById('chatScroll');
-    container.innerHTML = this.history.map((msg, i) => {
-      if (msg.isSystem && msg.role === 'user') {
-        return `<div class="msg-system">你来到了「${mapData.current}」</div>`;
+      if (this.history.length > 0 && this.history[this.history.length - 1].content === '') {
+        this.history.pop();
       }
-      const cls = msg.role === 'user' ? 'msg-user' : 'msg-ai';
-      const label = msg.role === 'user' ? '你' : 'NPC';
-      const content = msg.content || (msg.role === 'assistant' && i === this.history.length - 1 ? '思考中...' : '');
-      return `<div class="msg ${cls}"><div class="msg-label">${label}</div><div class="bubble">${content}</div></div>`;
-    }).join('');
-    this.scrollBottom();
+      this.toast('❌ ' + e.message);
+    });
   },
 
   updateLastBubble(text) {
-    const bubbles = document.querySelectorAll('.msg-ai .bubble');
-    if (bubbles.length > 0) bubbles[bubbles.length - 1].textContent = text;
-    this.scrollBottom();
+    const scroll = document.getElementById('chatScroll');
+    const lastBubble = scroll?.querySelector('.msg-ai:last-child .bubble');
+    if (lastBubble) lastBubble.textContent = text;
+  },
+
+  render() {
+    const container = document.getElementById('chatScroll');
+    const apiKey = localStorage.getItem('api_key');
+    document.getElementById('apiKeyInput').value = apiKey || '';
+
+    if (!apiKey) {
+      container.innerHTML = `<div class="empty-state"><div class="icon">🔑</div><h2>请先设置 API Key</h2><p>在上方输入 DeepSeek API Key，与 Story Weaver 共享同一个 Key。</p></div>`;
+      return;
+    }
+
+    if (this.history.length === 0) {
+      container.innerHTML = `<div class="empty-state"><div class="icon">🤖</div><h2>随便问</h2><p>DeepSeek 回答任何问题。支持代码、翻译、写作、学习辅导。</p></div>`;
+      return;
+    }
+
+    container.innerHTML = this.history.map((msg, i) => {
+      const cls = msg.role === 'user' ? 'msg-user' : 'msg-ai';
+      const label = msg.role === 'user' ? '你' : 'AI';
+      const content = msg.content || (msg.role === 'assistant' && i === this.history.length - 1 ? '<span class="typing-dot"><span></span><span></span><span></span></span>' : '');
+      const copyBtn = msg.content ? `<button class="btn-copy" onclick="Chat.copyText(event,'${this.escAttr(msg.content)}')">📋</button>` : '';
+      const delBtn = `<button class="btn-del" onclick="Chat.deleteMsg(${i})">✕</button>`;
+      return `
+        <div class="msg ${cls}">
+          <div class="msg-label">${label}</div>
+          <div class="bubble-row">
+            ${msg.role === 'ai' ? delBtn + copyBtn : copyBtn + delBtn}
+            <div class="bubble">${content}</div>
+          </div>
+        </div>`;
+    }).join('');
   },
 
   scrollBottom() {
-    const s = document.getElementById('chatScroll');
-    s.scrollTop = s.scrollHeight;
+    setTimeout(() => {
+      const s = document.getElementById('chatScroll');
+      if (s) s.scrollTop = s.scrollHeight;
+    }, 50);
+  },
+
+  deleteMsg(index) {
+    this.history.splice(index, 1);
+    this.saveHistory();
+    this.render();
+    this.toast('🗑️ 已删除');
+  },
+
+  copyText(event, text) {
+    navigator.clipboard.writeText(text).then(() => {
+      const btn = event.target;
+      btn.textContent = '✅';
+      setTimeout(() => { btn.textContent = '📋'; }, 1200);
+    });
+  },
+
+  escAttr(str) {
+    return (str||'').replace(/'/g,"\\'").replace(/"/g,'&quot;').replace(/</g,'&lt;');
+  },
+
+  toast(msg) {
+    let el = document.getElementById('toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'toast';
+      el.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border);color:var(--text);padding:10px 24px;border-radius:var(--radius);font-size:0.85rem;z-index:999;opacity:0;transition:opacity 0.3s;pointer-events:none;';
+      document.body.appendChild(el);
+    }
+    el.textContent = msg; el.style.opacity = '1';
+    clearTimeout(el._t); el._t = setTimeout(() => el.style.opacity = '0', 2000);
   }
 };
 
-Game.init();
+// 初始化
+Chat.loadHistory();
+Chat.render();
 </script>
 
 </body>
