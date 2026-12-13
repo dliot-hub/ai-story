@@ -155,8 +155,8 @@ body {
 .form-group input:focus, .form-group textarea:focus { border-color: var(--accent); }
 .form-group input::placeholder, .form-group textarea::placeholder { color: var(--text-secondary); opacity: 0.5; }
 
-.form-row { display: flex; gap: 14px; }
-.form-row .form-group { flex: 1; }
+.form-row { display: flex; gap: 14px; flex-wrap: wrap; }
+.form-row .form-group { flex: 1; min-width: 0; }
 
 /* 封面选择器 */
 .cover-picker { display: flex; gap: 12px; align-items: flex-start; }
@@ -176,6 +176,30 @@ body {
 }
 .cover-emoji-grid button:hover { border-color: var(--accent); background: var(--surface-hover); }
 .cover-emoji-grid button.selected { border-color: var(--accent); background: var(--option-hover); }
+
+/* 封面折叠：平时只露一行，点箭头展开全部 */
+.cover-toggle {
+  display: flex; align-items: center; gap: 8px; width: auto;
+  padding: 7px 10px; margin-top: 8px; border: 1px solid var(--border);
+  border-radius: var(--radius-sm); background: var(--bg);
+  cursor: pointer; font-family: inherit; text-align: left;
+  transition: border-color 0.2s, background 0.2s;
+}
+.cover-toggle:hover { border-color: var(--accent); }
+.cover-toggle.open { border-color: var(--accent); background: var(--surface-hover); }
+.cover-mini { font-size: 1.1rem; line-height: 1; width: 22px; text-align: center; }
+.cover-toggle-text { font-size: 0.82rem; color: var(--text2); flex: 1; }
+.cover-toggle.open .cover-toggle-text { color: var(--accent); }
+.cover-arrow {
+  font-size: 0.72rem; color: var(--text-secondary); line-height: 1;
+  transition: transform 0.2s ease, color 0.2s; padding: 2px;
+}
+.cover-toggle.open .cover-arrow { transform: rotate(180deg); color: var(--accent); }
+.cover-collapse {
+  max-height: 0; opacity: 0; overflow: hidden; margin-top: 0;
+  transition: max-height 0.24s ease, opacity 0.18s ease, margin-top 0.2s ease;
+}
+.cover-collapse.open { max-height: 620px; opacity: 1; margin-top: 8px; }
 
 /* 故事背景 textarea 更大 */
 #cardBackground { min-height: 100px; }
@@ -462,18 +486,91 @@ body {
 }
 .toast.show { opacity: 1; }
 
-/* 响应式 */
+/* 手机端：多行输入框跟随内容长高，别在小框里打转 */
 @media (max-width: 768px) {
-  .sidebar { position: fixed; left:0; top:0; transform: translateX(-100%); box-shadow: 4px 0 20px rgba(0,0,0,0.5); }
+  .worldbook-entry { padding: 12px; }
+  .worldbook-entry .wb-row textarea { min-height: 84px; }
+}
+.worldbook-entry .wb-row:first-child { padding-right: 32px; }
+
+/* 响应式 —— 手机 */
+@media (max-width: 768px) {
+  html { -webkit-text-size-adjust: 100%; }
+  body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+
+  /* 侧栏抽屉 */
+  .sidebar { position: fixed; left:0; top:0; width: 84vw; max-width: 320px; min-width: 0;
+    transform: translateX(-100%); box-shadow: 4px 0 24px rgba(0,0,0,0.6); }
   .sidebar.open { transform: translateX(0); }
-  .menu-toggle { display: flex; }
-  .form-container { padding: 16px; }
-  .story-scroll { padding: 16px; }
-  .options-block { padding: 0 4px; }
-  .input-bar { padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 8px)); }
-  .game-topbar { padding: 8px 16px; flex-wrap: wrap; gap: 6px; }
+  .sidebar-header { padding: 16px 16px 12px 58px; }
+  .menu-toggle { display: flex; top: 9px; left: 9px; width: 40px; height: 40px; z-index: 60; }
+  /* 导演面板是整屏的，☰ 让位给面板自己的关闭按钮 */
+  body.dr-open .menu-toggle { display: none; }
+
+  /* 顶部「漫画/问答」快捷条在手机上塞不下，侧栏底部已有入口 */
+  #quickNav { display: none !important; }
+
+  /* 顶栏：单行，左侧给 ☰ 让出 56px */
+  .game-topbar { padding: 8px 10px 8px 56px; flex-wrap: nowrap; gap: 6px; }
+  .game-topbar .story-info { min-width: 0; flex: 1; gap: 6px; }
+  .game-topbar .story-cover { font-size: 1.25rem; flex-shrink: 0; }
+  .game-topbar .story-name { font-size: .9rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .game-topbar .story-badge { display: none; }
+  .game-topbar .topbar-actions { flex-shrink: 0; gap: 5px; }
+  .game-topbar .topbar-actions button, .game-topbar .menu-btn { padding: 6px 9px; font-size: .72rem; }
+
+  /* 正文阅读：行距松一点，别贴边 */
+  .story-scroll { padding: 12px 14px 18px; -webkit-overflow-scrolling: touch; }
+  .story-block { margin-bottom: 20px; }
+  .story-narrative { font-size: .97rem; line-height: 1.95; padding: 14px 14px; }
+  .story-chosen { font-size: .78rem; padding: 4px 0 4px 6px; line-height: 1.7; }
+  .options-block { padding: 0; }
+  .options-block h3 { font-size: .7rem; letter-spacing: .06em; margin-bottom: 8px; }
+  .option-btn { font-size: .92rem; padding: 13px 14px; min-height: 48px; margin-bottom: 7px; }
+  .option-btn:hover { transform: none; }
+  .opt-letter { width: 22px; height: 22px; line-height: 22px; font-size: .72rem; margin-right: 8px; }
+  .multi-select-pill { padding: 7px 11px; font-size: .76rem; }
+  .del-block-btn, .illu-btn { padding: 5px 9px; font-size: .72rem; }
+  .illu-img-wrap img { max-height: 46vh; }
+
+  /* 底部输入栏：16px 防 iOS 聚焦自动放大 */
+  .input-bar { padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 8px)); gap: 6px; }
+  .input-bar input { font-size: 16px; padding: 10px 12px; }
+  .input-bar button { padding: 10px 14px; font-size: .86rem; }
+
+  /* 编辑表单 */
+  .form-container { padding: 52px 14px 20px; }
+  .form-container h2 { font-size: 1.15rem; margin-bottom: 14px; }
+  .form-row { flex-direction: column; gap: 0; }
+  .form-row .form-group { flex: 1 1 100%; width: 100%; }
+  .form-group input, .form-group textarea, .form-group select,
+  .modal input, .modal textarea, .modal select { font-size: 16px; }
+  .form-group textarea { min-height: 96px; resize: none; }
+  .form-actions { position: sticky; bottom: 0; z-index: 6; margin-top: 14px; gap: 8px;
+    padding: 10px 0 calc(8px + env(safe-area-inset-bottom, 6px));
+    background: var(--bg); border-top: 1px solid var(--border); }
+  .form-actions button { flex: 1; min-height: 44px; }
   .cover-emoji-grid { gap: 3px; }
   .cover-emoji-grid button { width: 30px; height: 30px; font-size: 1rem; }
+
+  /* 弹窗 */
+  .modal-overlay { padding: 10px; }
+  .modal { width: 100%; max-width: 100%; padding: 18px 16px; max-height: 88dvh; overflow-y: auto; }
+  .chat-panel { width: 100%; max-width: 100%; }
+  .chat-panel-input input { font-size: 16px; }
+  .illu-settings-pop { left: 10px !important; right: 10px; min-width: 0; }
+  .confirm-box { width: calc(100% - 20px); }
+  .toast { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); max-width: 88vw; font-size: .8rem; }
+}
+
+/* 触屏设备：只靠 hover 才出现的按钮，改成常显 */
+@media (hover: none) {
+  .card-item { padding-right: 84px; }
+  .card-item .card-actions { display: flex; }
+  .card-item .card-actions button { padding: 5px 9px; font-size: .74rem; }
+  .card-item:hover { background: transparent; }
+  .copy-btn { opacity: .72; }
+  .story-narrative:hover .copy-btn, .story-chosen:hover .copy-btn, .option-btn:hover .copy-btn { opacity: 1; }
 }
 </style>
 </head>
@@ -535,9 +632,11 @@ body {
     </div>
     <div style="font-size:0.75rem;color:var(--text-secondary);margin-bottom:12px;">
       💡 Key 仅存浏览器本地。<br>
-      获取：<a href="https://platform.deepseek.com/api_keys" target="_blank" style="color:var(--accent);">platform.deepseek.com/api_keys</a>
+      获取：<a href="https://platform.deepseek.com/api_keys" target="_blank" style="color:var(--accent);">platform.deepseek.com/api_keys</a><br>
+      <span style="color:var(--text-secondary);opacity:.8">出现 Authentication Fails = 这个 Key 已失效（被删除、抄错、或复制成了示例文本），只能在上面链接里重新建一个。</span>
     </div>
     <div class="form-actions">
+      <button class="btn-secondary" onclick="Settings.test()">🔍 测试连接</button>
       <button class="btn-primary" onclick="Settings.save()">💾 保存</button>
       <button class="btn-secondary" onclick="UI.closeSettings()">取消</button>
     </div>
@@ -921,9 +1020,16 @@ D. 选项内容
     }
 
     if (!response.ok) {
-      let errMsg = `API 错误 (${response.status})`;
-      try { const eb = await response.json(); errMsg = eb.error?.message || errMsg; } catch {}
-      onError(errMsg); return;
+      let errMsg = '';
+      try { const eb = await response.json(); errMsg = eb.error?.message || ''; } catch {}
+      const human = Settings.explain(response.status, errMsg);
+      if (response.status === 401) {
+        UI.toast('❌ ' + human);
+        UI.showSettings();
+        Settings.setStatus('err', '❌ Key 无效（401），请重新填一个');
+      }
+      onError(human);
+      return;
     }
 
     const reader = response.body.getReader();
@@ -1124,6 +1230,7 @@ const UI = {
     this.renderWorldBookSection();
     this.renderCustomFields();
     this.renderCoverGrid();
+    if (window.__autoGrowTextareas) window.__autoGrowTextareas();
   },
 
   showEditForm(cardId) {
@@ -1138,6 +1245,7 @@ const UI = {
     this.renderWorldBookSection();
     this.renderCustomFields();
     this.renderCoverGrid();
+    if (window.__autoGrowTextareas) window.__autoGrowTextareas();
   },
 
   // 表单 HTML 分段
@@ -1151,14 +1259,15 @@ const UI = {
           <label>🎭 角色卡名称</label>
           <input type="text" id="cardName" placeholder="比如：末日孤城、修仙传奇…" value="${this.esc(card.name || '')}">
         </div>
-        <div class="form-group" style="flex:0 0 auto">
-          <label>封面</label>
-          <div class="cover-picker">
-            <div class="cover-preview" id="coverPreview">${card.cover || '📖'}</div>
-          </div>
-        </div>
       </div>
-      <div class="cover-emoji-grid" id="coverEmojiGrid"></div>
+      <button type="button" class="cover-toggle" id="coverToggle" onclick="UI.toggleCoverGrid()" title="点一下展开全部封面图标">
+        <span class="cover-mini" id="coverPreview">${card.cover || '📖'}</span>
+        <span class="cover-toggle-text">封面图标</span>
+        <span class="cover-arrow">▾</span>
+      </button>
+      <div class="cover-collapse" id="coverCollapse">
+        <div class="cover-emoji-grid" id="coverEmojiGrid"></div>
+      </div>
     </div>
 
     <!-- 角色设定 -->
@@ -1253,11 +1362,23 @@ const UI = {
     }).join('');
   },
 
+  // 展开 / 收起封面图标区
+  toggleCoverGrid(force) {
+    const box = document.getElementById('coverCollapse');
+    const btn = document.getElementById('coverToggle');
+    if (!box || !btn) return;
+    const on = typeof force === 'boolean' ? force : !box.classList.contains('open');
+    box.classList.toggle('open', on);
+    btn.classList.toggle('open', on);
+  },
+
   selectCover(emoji) {
     this.tempCover = emoji;
     const preview = document.getElementById('coverPreview');
     if (preview) preview.textContent = emoji;
     this.renderCoverGrid();
+    // 选完自动收起，回到"只露一行"的紧凑状态
+    setTimeout(() => this.toggleCoverGrid(false), 140);
   },
 
   // ---- 世界书渲染 ----
@@ -1283,6 +1404,7 @@ const UI = {
         </div>
       </div>
     `).join('');
+    if (window.__autoGrowTextareas) window.__autoGrowTextareas();
   },
 
   addWorldBookEntry() {
@@ -1320,6 +1442,7 @@ const UI = {
           <textarea placeholder="字段内容…" rows="2" onchange="UI.updateCustomField(${i},'value',this.value)">${this.esc(f.value || '')}</textarea>
         </div>
       </div>`).join('');
+    if (window.__autoGrowTextareas) window.__autoGrowTextareas();
   },
   addCustomField() {
     if (!this.tempCustomFields) this.tempCustomFields = [];
@@ -2718,17 +2841,123 @@ UI.closeSync = function() {
 };
 
 const Settings = {
+  // 把用户粘贴进来的一坨东西洗干净：去首尾空白/引号/换行/全角空格
+  cleanKey(raw) {
+    return String(raw || '')
+      .replace(/[\u200b-\u200d\ufeff]/g, '')
+      .replace(/^[\s"'`]+/, '')
+      .replace(/[\s"'`]+$/, '')
+      .trim();
+  },
+
+  // 本地体检：不联网就能发现的低级错误
+  inspect(key, raw) {
+    if (!key) return { block: true, msg: '还没填 Key' };
+    if (key !== String(raw || '').trim()) {
+      // 只是被清掉了首尾杂质，放行但要提示
+      if (!/\s/.test(key)) return { block: false, note: '已自动去掉首尾引号或空格' };
+    }
+    if (/\s/.test(key)) return { block: true, msg: 'Key 中间有空格或换行，复制时被截断了，请重新复制' };
+    if (!/^sk-/.test(key)) return { block: true, msg: 'DeepSeek 的 Key 一定以 sk- 开头，这个不是' };
+    if (key.length < 24) return { block: true, msg: `太短了（${key.length} 位），正式 Key 大约 35 位` };
+    if (/(your|example|placeholder|填入|粘贴|xxx|api-key)/i.test(key.slice(3))) {
+      return { block: true, msg: '这看起来是示例文本（形如 sk-your-api-key），不是真 Key' };
+    }
+    return { block: false };
+  },
+
+  setStatus(cls, text) {
+    const el = document.getElementById('apiStatus');
+    if (!el) return;
+    el.className = 'api-status ' + cls;
+    el.textContent = text;
+  },
+
+  async test() {
+    const raw = document.getElementById('apiKeyInput').value;
+    const key = Settings.cleanKey(raw);
+    const ins = Settings.inspect(key, raw);
+    if (ins.block) { Settings.setStatus('err', '❌ ' + ins.msg); return; }
+
+    Settings.setStatus('', '⏳ 正在连接 DeepSeek…');
+    const t0 = Date.now();
+    let res;
+    try {
+      // 余额接口不消耗 token，最适合验 Key
+      res = await fetch('https://api.deepseek.com/user/balance', {
+        headers: { Authorization: 'Bearer ' + key }
+      });
+    } catch (e) {
+      Settings.setStatus('err', '❌ 连不上 api.deepseek.com：' + e.message + '（检查网络/代理）');
+      return;
+    }
+
+    const ms = Date.now() - t0;
+    if (res.ok) {
+      let extra = '';
+      try {
+        const d = await res.json();
+        const b = (d.balance_infos || [])[0];
+        if (b) extra = `｜余额 ${b.total_balance} ${b.currency || ''}`;
+        if (b && Number(b.total_balance) <= 0) extra += '（已欠费，能连上但发不出请求）';
+      } catch (e) { }
+      Settings.setStatus('ok', `✅ 连接成功（${ms}ms）${extra}`);
+      if (ins.note) UI.toast('ℹ️ ' + ins.note);
+      return;
+    }
+
+    if (res.status === 401) {
+      Settings.setStatus('err', '❌ Key 无效（401）：这个 Key 已被删除、被重置，或不是完整的 Key。请到 platform.deepseek.com/api_keys 重新创建');
+    } else if (res.status === 402) {
+      Settings.setStatus('err', '❌ Key 有效但余额不足（402），去 DeepSeek 控制台充值');
+    } else if (res.status === 429) {
+      Settings.setStatus('err', '❌ 请求太频繁（429），等一下再试');
+    } else {
+      let msg = `HTTP ${res.status}`;
+      try { const eb = await res.json(); msg = eb.error?.message || msg; } catch (e) { }
+      Settings.setStatus('err', '❌ ' + msg);
+    }
+  },
+
   save() {
-    Storage.setApiKey(document.getElementById('apiKeyInput').value.trim());
+    const raw = document.getElementById('apiKeyInput').value;
+    const key = Settings.cleanKey(raw);
+    if (key) {
+      const ins = Settings.inspect(key, raw);
+      if (ins.block) {
+        // 明显不对的，仍然存（用户可能执意），但要拦住并说清楚
+        Settings.setStatus('err', '❌ ' + ins.msg + '　—— 已存下，但一定发不出请求');
+      }
+    }
+    Storage.setApiKey(key);
     Storage.setModel(document.getElementById('modelSelect').value);
-    UI.closeSettings(); UI.toast('✅ 设置已保存');
+    UI.closeSettings();
+    const tail = key ? '（尾号 ' + key.slice(-4) + '）' : '';
+    UI.toast(key ? '✅ 设置已保存' + tail : '⚠️ 已清空 Key，当前为演示模式');
+  },
+
+  // 把接口报错翻译成人话
+  explain(status, msg) {
+    if (status === 401) return 'Key 无效：这个 Key 已被删除或抄错，请到设置里换一个新的';
+    if (status === 402) return 'DeepSeek 余额不足，请充值';
+    if (status === 429) return '请求太频繁，等几秒再试';
+    if (status === 400) return '请求被拒：' + (msg || '参数异常');
+    if (status === 503) return 'DeepSeek 服务繁忙，稍后再试';
+    return msg || ('HTTP ' + status);
   }
 };
 
 /* ========================================
    侧边栏切换（移动端）
    ======================================== */
-function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
+function toggleSidebar() {
+  const sb = document.getElementById('sidebar');
+  const on = sb.classList.toggle('open');
+  // 手机上抽屉和导演面板不能叠在一起
+  if (on && window.innerWidth <= 768 && window.Director) {
+    try { Director.toggle(false); } catch (e) { }
+  }
+}
 
 /* ========================================
    初始化
@@ -2778,5 +3007,27 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js');
 }
 </script>
+<!-- 手机端：输入框自适应高度 -->
+<script>
+(function () {
+  function grow(el) {
+    if (!el || el.tagName !== 'TEXTAREA') return;
+    if (el.offsetParent === null) return;  // 折叠里的先跳过，展开时会再量
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight + 2, 460) + 'px';
+  }
+  function all() {
+    if (window.innerWidth > 768) return;
+    document.querySelectorAll('.form-container textarea').forEach(grow);
+  }
+  document.addEventListener('input', function (e) {
+    if (window.innerWidth <= 768) grow(e.target);
+  });
+  window.addEventListener('resize', all);
+  window.__autoGrowTextareas = all;
+})();
+</script>
+<!-- 导演层：确定性裁定 / 长期记忆 / 心锁 / 地图 / 状态面板 -->
+<script src="js/director.js?v=20261214p"></script>
 </body>
 </html>
