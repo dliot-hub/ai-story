@@ -448,6 +448,7 @@ body {
 .modal {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 28px; max-width: 480px; width: 90%;
+  max-height: 88vh; max-height: 88dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
 }
 .modal h3 { font-size: 1.1rem; color: var(--accent); margin-bottom: 18px; }
 .modal .form-group { margin-bottom: 14px; }
@@ -640,6 +641,7 @@ body {
       <button class="btn-primary" onclick="Settings.save()">💾 保存</button>
       <button class="btn-secondary" onclick="UI.closeSettings()">取消</button>
     </div>
+    <div id="buildTagLine" style="margin-top:14px;font-size:0.7rem;color:var(--text-secondary);opacity:.7;text-align:center;">构建 2026-12-14 · 含导演层 / 一键填充 / 手机版</div>
   </div>
 </div>
 
@@ -721,6 +723,8 @@ body {
 /* ========================================
    常量
    ======================================== */
+const BUILD_TAG = '构建 2026-12-14 · 含导演层 / 一键填充 / 手机版';
+
 const COVER_EMOJIS = [
   '🧙‍♂️','🧝‍♀️','🐉','⚔️','🛡️','🏰','🔮','✨','🗡️','🌙','🪄',
   '🤖','🚀','👾','🌌','🛸','⚡','🔬','🛰️','💻',
@@ -1120,12 +1124,19 @@ const UI = {
     this.currentCardId = null;
     Storage.set('current_card_id', null);
 
+    const noKey = !Storage.getApiKey();
     if (cards.length === 0) {
       main.innerHTML = `
         <div class="empty-state">
           <div class="icon">📜</div>
           <h2>开启你的故事</h2>
           <p>创建一张角色卡，设定身份、外貌、性格和世界观，AI 为你呈现独一无二的互动故事。</p>
+          ${noKey ? `
+          <button class="btn-start" style="background:var(--surface);color:var(--accent);border:1px solid var(--accent);margin-bottom:10px;"
+            onclick="UI.showSettings()">① 先填 API Key</button>
+          <p style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:14px;">
+            没填 Key 也能建卡（一键填充走本地规则），但开局要 Key 才能让 AI 写故事。
+          </p>` : ''}
           <button class="btn-start" onclick="UI.showCreateForm()">✨ 创建第一张角色卡</button>
           <p style="margin-top:14px;font-size:0.82rem;color:var(--text-secondary);">
             📖 <a href="comic-reader.html" style="color:var(--accent);">漫画阅读器</a> — 直接看 ZIP 漫画
@@ -1133,6 +1144,7 @@ const UI = {
           <p style="margin-top:16px;font-size:0.8rem;color:var(--text-secondary);">
             已有角色卡 JSON？<a href="javascript:ImportExport.importCard()" style="color:var(--accent);">导入</a>
           </p>
+          <p style="margin-top:18px;font-size:0.72rem;color:var(--text-secondary);opacity:.65;">${BUILD_TAG}</p>
         </div>`;
     } else {
       main.innerHTML = `
@@ -2978,7 +2990,8 @@ async function init() {
     setTimeout(() => { UI.render(); UI.openCard(importedCard.id); }, 400);
   }
 
-  if (!Storage.getApiKey()) setTimeout(() => UI.showSettings(), 600);
+  // 没有 Key：有卡时提示配置；没卡时留在引导页，别用弹窗盖住「创建第一张卡」
+  if (!Storage.getApiKey() && Storage.getCards().length > 0) setTimeout(() => UI.showSettings(), 600);
 
   // 更新同步按钮样式
   if (CloudSync.isEnabled()) {
@@ -3028,6 +3041,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 })();
 </script>
 <!-- 导演层：确定性裁定 / 长期记忆 / 心锁 / 地图 / 状态面板 -->
-<script src="js/director.js?v=20261214p"></script>
+<script src="js/director.js?v=20261215a"></script>
 </body>
 </html>
