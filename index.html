@@ -284,40 +284,6 @@ body {
 .menu-drop button:hover { background:var(--surface-hover); color:var(--accent); }
 .menu-drop button.danger:hover { color:var(--danger); }
 
-/* AI 问答侧边面板 */
-.chat-panel {
-  position:fixed; top:0; right:0; bottom:0; width:380px; max-width:90vw;
-  background:var(--surface); border-left:1px solid var(--border); z-index:50;
-  display:flex; flex-direction:column; transform:translateX(100%); transition:transform 0.3s ease;
-}
-.chat-panel.open { transform:translateX(0); }
-.chat-panel-header {
-  padding:12px 16px; border-bottom:1px solid var(--border);
-  display:flex; align-items:center; justify-content:space-between;
-}
-.chat-panel-header h3 { font-size:0.95rem; color:var(--accent); }
-.chat-panel-body { flex:1; overflow-y:auto; padding:12px; }
-.chat-panel-body .c-msg { margin-bottom:12px; animation:fadeIn 0.3s; }
-.c-msg-user { text-align:right; }
-.c-msg-user span { display:inline-block; background:var(--accent); color:#1a1a2e; padding:8px 14px; border-radius:10px 10px 4px 10px; font-size:0.85rem; max-width:85%; text-align:left; white-space:pre-wrap; word-break:break-word; }
-.c-msg-ai span { display:inline-block; background:var(--bg); border:1px solid var(--border); padding:8px 14px; border-radius:10px 10px 10px 4px; font-size:0.85rem; max-width:85%; white-space:pre-wrap; word-break:break-word; }
-.chat-panel-input {
-  padding:10px; border-top:1px solid var(--border); display:flex; gap:6px;
-}
-.chat-panel-input input {
-  flex:1; padding:8px 12px; background:var(--bg); border:1px solid var(--border);
-  border-radius:var(--radius-sm); color:var(--text); font-size:0.85rem; outline:none;
-}
-.chat-panel-input input:focus { border-color:var(--accent); }
-.chat-panel-input button {
-  padding:8px 14px; background:var(--accent); color:#1a1a2e; border:none;
-  border-radius:var(--radius-sm); font-weight:600; cursor:pointer; font-size:0.82rem;
-}
-.chat-panel-overlay {
-  display:none; position:fixed; top:0;left:0;right:0;bottom:0; background:rgba(0,0,0,0.4); z-index:49;
-}
-.chat-panel-overlay.show { display:block; }
-
 /* 故事滚动区 */
 .story-scroll { flex: 1; overflow-y: auto; padding: 24px 32px 32px; scroll-behavior: smooth; }
 .story-scroll::-webkit-scrollbar { width: 5px; }
@@ -508,9 +474,6 @@ body {
   /* 导演面板是整屏的，☰ 让位给面板自己的关闭按钮 */
   body.dr-open .menu-toggle { display: none; }
 
-  /* 顶部「漫画/问答」快捷条在手机上塞不下，侧栏底部已有入口 */
-  #quickNav { display: none !important; }
-
   /* 顶栏：单行，左侧给 ☰ 让出 56px */
   .game-topbar { padding: 8px 10px 8px 56px; flex-wrap: nowrap; gap: 6px; }
   .game-topbar .story-info { min-width: 0; flex: 1; gap: 6px; }
@@ -598,19 +561,12 @@ body {
     <button class="btn-settings" onclick="Theme.toggle()" id="themeBtn" title="切换亮色/暗色">🌓</button>
     <button class="btn-settings" onclick="Marketplace.browse()" title="角色卡广场">🏪</button>
     <button class="btn-settings" id="syncBtn" onclick="UI.showSync()" title="云端同步">☁️</button>
-    <a href="ai-chat.html" class="btn-settings" style="text-decoration:none;" title="AI 问答">💬</a>
-    <a href="comic-reader.html" class="btn-settings" style="text-decoration:none;" title="漫画阅读器">📖</a>
     <button class="btn-settings" onclick="UI.showSettings()">⚙️</button>
   </div>
 </aside>
 
 <!-- ========== 主区域 ========== -->
 <main class="main" id="mainContent">
-  <!-- 顶部快捷入口，所有页面都看得见 -->
-  <div style="padding:6px 16px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;gap:8px;flex-shrink:0;" id="quickNav">
-    <a href="comic-reader.html" style="color:var(--accent);text-decoration:none;font-size:0.78rem;font-weight:600;">📖 漫画</a>
-    <a href="ai-chat.html" style="color:var(--text2);text-decoration:none;font-size:0.78rem;">💬 问答</a>
-  </div>
   <div style="flex:1;overflow:hidden;display:flex;flex-direction:column;" id="mainInner">
   </div>
 </main>
@@ -676,28 +632,6 @@ body {
   </div>
 </div>
 
-<!-- ========== AI 问答侧边面板 ========== -->
-<div class="chat-panel-overlay" id="chatPanelOverlay" onclick="UI.closeChat()"></div>
-<div class="chat-panel" id="chatPanel">
-  <div class="chat-panel-header">
-    <h3>💬 AI 问答</h3>
-    <div style="display:flex;gap:8px;">
-      <button onclick="PanelChat.clear()" style="background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:0.75rem;" title="清空记录">🗑</button>
-      <button onclick="UI.closeChat()" style="background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:1.2rem;">✕</button>
-    </div>
-  </div>
-  <div class="chat-panel-body" id="chatPanelBody">
-    <div style="text-align:center;padding:40px 20px;color:var(--text-secondary);font-size:0.85rem;">
-      🤖 关于当前故事的任何问题都可以问<br>（不影响故事进度）
-    </div>
-  </div>
-  <div class="chat-panel-input">
-    <input type="text" id="chatPanelInput" placeholder="问点什么…"
-      onkeydown="if(event.key==='Enter'){PanelChat.send()}">
-    <button onclick="PanelChat.send()">发送</button>
-  </div>
-</div>
-
 <!-- ========== 故事面板弹窗 ========== -->
 <div class="modal-overlay" id="dashboardModal">
   <div class="modal" style="max-width:500px;">
@@ -723,7 +657,7 @@ body {
 /* ========================================
    常量
    ======================================== */
-const BUILD_TAG = '构建 2026-12-14 · 含导演层 / 一键填充 / 手机版';
+const BUILD_TAG = '构建 2026-12-14 · 导演层 / 线索板 / 一键填充 / 手机版';
 
 const COVER_EMOJIS = [
   '🧙‍♂️','🧝‍♀️','🐉','⚔️','🛡️','🏰','🔮','✨','🗡️','🌙','🪄',
@@ -1138,9 +1072,6 @@ const UI = {
             没填 Key 也能建卡（一键填充走本地规则），但开局要 Key 才能让 AI 写故事。
           </p>` : ''}
           <button class="btn-start" onclick="UI.showCreateForm()">✨ 创建第一张角色卡</button>
-          <p style="margin-top:14px;font-size:0.82rem;color:var(--text-secondary);">
-            📖 <a href="comic-reader.html" style="color:var(--accent);">漫画阅读器</a> — 直接看 ZIP 漫画
-          </p>
           <p style="margin-top:16px;font-size:0.8rem;color:var(--text-secondary);">
             已有角色卡 JSON？<a href="javascript:ImportExport.importCard()" style="color:var(--accent);">导入</a>
           </p>
@@ -1542,9 +1473,7 @@ const UI = {
               <button class="menu-btn" onclick="UI.toggleMenu(event)">⚙️ 设置</button>
               <div class="menu-drop" id="topMenu">
                 ${history.length > 0 ? `<button onclick="Game.regretLast('${cid}');UI.closeMenu()">↩ 后悔</button>` : ''}
-                <button onclick="UI.openChat();UI.closeMenu()">💬 AI 问答</button>
                 <button onclick="UI.showDashboard();UI.closeMenu()">📊 故事面板</button>
-                <button onclick="location.href='comic-reader.html'" style="color:var(--success)!important;">📖 漫画阅读器</button>
                 <button onclick="Marketplace.publish('${cid}');UI.closeMenu()">📤 发布到广场</button>
                 <button onclick="Marketplace.unpublish('${cid}');UI.closeMenu()">🗑 下架</button>
                 <button onclick="ImportExport.shareLink('${cid}');UI.closeMenu()">🔗 分享</button>
@@ -2329,156 +2258,6 @@ UI.closeMenu = function() {
   document.getElementById('topMenu').classList.remove('show');
 };
 
-// 聊天面板开关
-UI.openChat = function() {
-  PanelChat.load();
-  PanelChat.render();
-  document.getElementById('chatPanel').classList.add('open');
-  document.getElementById('chatPanelOverlay').classList.add('show');
-  setTimeout(() => {
-    document.getElementById('chatPanelInput').focus();
-    document.getElementById('chatPanelBody').scrollTop = document.getElementById('chatPanelBody').scrollHeight;
-  }, 300);
-};
-UI.closeChat = function() {
-  document.getElementById('chatPanel').classList.remove('open');
-  document.getElementById('chatPanelOverlay').classList.remove('show');
-};
-
-// 面板内聊天逻辑
-const PanelChat = {
-  msgs: [],
-  busy: false,
-
-  _storageKey() {
-    return 'panel_chat_' + (UI.currentCardId || 'global');
-  },
-
-  load() {
-    try { this.msgs = JSON.parse(localStorage.getItem(this._storageKey()) || '[]'); }
-    catch { this.msgs = []; }
-  },
-
-  save() {
-    if (this.msgs.length > 100) this.msgs = this.msgs.slice(-100);
-    localStorage.setItem(this._storageKey(), JSON.stringify(this.msgs));
-  },
-
-  send() {
-    if (this.busy) return;
-    const input = document.getElementById('chatPanelInput');
-    const text = input.value.trim();
-    if (!text) return;
-    input.value = '';
-
-    const apiKey = Storage.getApiKey();
-    if (!apiKey) { UI.toast('⚠️ 请先设置 API Key'); return; }
-
-    this.msgs.push({ role: 'user', content: text });
-    this.save();
-    this.render();
-
-    this.busy = true;
-    let fullResponse = '';
-    const model = Storage.getModel();
-
-    // 复用角色卡完整系统提示（去掉叙述规则），保持一致上下文
-    const card = Storage.getCard(UI.currentCardId);
-    let sysMsg = '你是 DeepSeek 助手，用简洁友好的方式回答用户问题。';
-    if (card) {
-      const parts = [];
-      parts.push('你了解以下互动小说的设定：');
-      parts.push('【角色身份】' + (card.identity || card.roleInfo || '未指定'));
-      if (card.appearance) parts.push('【外貌】' + card.appearance);
-      if (card.personality) parts.push('【性格】' + card.personality);
-      if (card.languageStyle) parts.push('【语言风格】' + card.languageStyle);
-      parts.push('【故事背景】' + (card.background || '未指定'));
-      if (card.outline) parts.push('【大纲】' + card.outline);
-      if (card.customSettings) parts.push('【设定】' + card.customSettings);
-      if (card.customFields && card.customFields.length > 0) {
-        for (const f of card.customFields) {
-          if (f.name && f.value) parts.push('【' + f.name + '】' + f.value);
-        }
-      }
-      sysMsg += '\n\n' + parts.join('\n');
-      sysMsg += '\n\n用户可能询问故事相关内容，请参考以上设定回答。对于与故事无关的通用问题，正常回答即可。回答简洁，不超过200字。';
-    }
-    const msgs = [{ role: 'system', content: sysMsg }, ...this.msgs.slice(-20)];
-
-    fetch('https://api.deepseek.com/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
-      body: JSON.stringify({ model, messages: msgs, stream: true })
-    }).then(async resp => {
-      if (!resp.ok) {
-        let err = `错误(${resp.status})`;
-        try { const b = await resp.json(); err = b.error?.message || err; } catch {}
-        throw new Error(err);
-      }
-      this.msgs.push({ role: 'assistant', content: '' });
-      this.render();
-      const reader = resp.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = '';
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true });
-        const lines = buf.split('\n'); buf = lines.pop() || '';
-        for (const line of lines) {
-          const t = line.trim();
-          if (!t || !t.startsWith('data: ')) continue;
-          const ds = t.slice(6);
-          if (ds === '[DONE]') continue;
-          try {
-            const p = JSON.parse(ds);
-            const c = p.choices?.[0]?.delta?.content;
-            if (c) {
-              fullResponse += c;
-              this.msgs[this.msgs.length - 1].content = fullResponse;
-              this.updateLast(fullResponse);
-            }
-          } catch {}
-        }
-      }
-      this.busy = false;
-      this.save();
-    }).catch(e => {
-      this.busy = false;
-      if (this.msgs.length && !this.msgs[this.msgs.length-1].content) this.msgs.pop();
-      this.render();
-      UI.toast('❌ ' + e.message);
-    });
-  },
-
-  render() {
-    const body = document.getElementById('chatPanelBody');
-    if (this.msgs.length === 0) {
-      body.innerHTML = '<div style="text-align:center;padding:40px 20px;color:var(--text-secondary);font-size:0.85rem;">🤖 关于当前故事的任何问题都可以问<br>（不影响故事进度）</div>';
-      return;
-    }
-    body.innerHTML = this.msgs.map((m, i) => {
-      const cls = m.role === 'user' ? 'c-msg-user' : 'c-msg-ai';
-      const content = m.content || (m.role === 'assistant' && i === this.msgs.length-1 ? '<span class="typing-dot"><span></span><span></span><span></span></span>' : '');
-      return `<div class="c-msg ${cls}"><span>${content}</span></div>`;
-    }).join('');
-    body.scrollTop = body.scrollHeight;
-  },
-
-  updateLast(text) {
-    const body = document.getElementById('chatPanelBody');
-    const last = body?.querySelector('.c-msg-ai:last-child span');
-    if (last) last.textContent = text;
-    body.scrollTop = body.scrollHeight;
-  },
-
-  clear() {
-    this.msgs = [];
-    this.save();
-    this.render();
-  }
-};
-
 // 点击页面其他地方关闭菜单
 document.addEventListener('click', (e) => {
   const menu = document.getElementById('topMenu');
@@ -3041,6 +2820,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 })();
 </script>
 <!-- 导演层：确定性裁定 / 长期记忆 / 心锁 / 地图 / 状态面板 -->
-<script src="js/director.js?v=20261215a"></script>
+<script src="js/director.js?v=20261214d"></script>
 </body>
 </html>

@@ -96,6 +96,24 @@
 .dr-mem-h{font-size:.66rem;color:var(--text-secondary);margin-bottom:3px}
 .dr-mem-t{font-size:.74rem;color:var(--text);line-height:1.55}
 .dr-mem.s5{border-left-color:var(--accent)}
+/* ---- 线索板 ---- */
+.dr-clue-add{display:flex;gap:6px;margin-bottom:10px}
+.dr-clue-add input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--border);color:var(--text);
+  border-radius:var(--radius-sm);padding:7px 9px;font-size:.72rem;font-family:inherit}
+.dr-clue-add input:focus{outline:none;border-color:var(--accent)}
+.dr-clue-add button{padding:0 12px;background:var(--option-bg);border:1px solid var(--border);color:var(--accent);
+  border-radius:var(--radius-sm);font-size:.82rem;cursor:pointer;font-family:inherit;line-height:1}
+.dr-clue-add button:hover{border-color:var(--accent)}
+.dr-clue{border:1px solid var(--border);border-left:2px solid var(--border);border-radius:var(--radius-sm);
+  background:var(--option-bg);padding:7px 7px 7px 9px;margin-bottom:7px;display:flex;align-items:flex-start;gap:6px}
+.dr-clue.pin{border-left-color:var(--accent)}
+.dr-clue-k{font-size:.6rem;color:var(--accent);border:1px solid var(--border);border-radius:3px;
+  padding:1px 4px;flex-shrink:0;margin-top:2px;line-height:1.4}
+.dr-clue-t{flex:1;min-width:0;font-size:.74rem;line-height:1.55;color:var(--text);word-break:break-word}
+.dr-clue-p,.dr-clue-x{background:none;border:none;color:var(--text-secondary);cursor:pointer;
+  font-size:.78rem;font-family:inherit;line-height:1;flex-shrink:0;width:26px;height:26px;padding:0;
+  display:flex;align-items:center;justify-content:center;border-radius:4px;margin:-2px -1px 0 0}
+.dr-clue-p:hover,.dr-clue-x:hover{color:var(--accent);background:rgba(201,169,110,.12)}
 .dr-empty{font-size:.74rem;color:var(--text-secondary);line-height:1.7;padding:6px 0}
 .dr-say{font-size:.78rem;line-height:1.75;color:var(--text);white-space:pre-wrap}
 .dr-verdict{display:inline-block;font-size:.66rem;padding:2px 8px;border-radius:20px;border:1px solid var(--border);color:var(--text-secondary);margin-bottom:10px}
@@ -243,7 +261,8 @@
       }
       const s = card.state;
       s.npcs = s.npcs || {}; s.flags = s.flags || {}; s.visited = s.visited || [];
-      s.memories = s.memories || []; s.items = s.items || {};      (card.director.npcs || []).forEach(n => {
+      s.memories = s.memories || []; s.items = s.items || {}; s.clues = s.clues || [];
+      (card.director.npcs || []).forEach(n => {
         if (!s.npcs[n.id]) {
           s.npcs[n.id] = {
             affection: num(n.start && n.start.affection, 30),
@@ -448,6 +467,96 @@
     }
   };
 
+  /* ---------------- 线索板：每回合沉淀下来的硬事实 ---------------- */
+  const CLUE_KINDS = ['约定', '物品', '秘密', '风险', '备注'];
+  const CLUE_MAX = 40;
+
+  function clueKey(t) {
+    return String(t || '').replace(/[\s，。、,.!！?？；;：:"'“”‘’（）()【】\[\]]/g, '').toLowerCase();
+  }
+
+  const Clues = {
+    list(card) {
+      const st = Director.stateOf(card);
+      return (st && st.clues) || [];
+    },
+
+    /* 同一条不重复记：一模一样，或者一条包住另一条（都得够长） */
+    has(card, text) {
+      const n = clueKey(text);
+      if (!n) return true;
+      return Clues.list(card).some(function (c) {
+        const m = clueKey(c.text);
+        if (!m) return false;
+        if (m === n) return true;
+        return (m.length > 8 && n.length > 8) && (m.indexOf(n) >= 0 || n.indexOf(m) >= 0);
+      });
+    },
+
+    add(card, text, kind) {
+      const st = Director.stateOf(card);
+      if (!st) return false;
+      const t = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (!t || Clues.has(card, t)) return false;
+      st.clues.push({
+        id: 'c' + Date.now() + Math.floor(Math.random() * 1000),
+        text: t,
+        kind: CLUE_KINDS.indexOf(kind) >= 0 ? kind : '备注',
+        turn: num(st.turn, 0),
+        node: (Director.nodeOf(card) || {}).name || '',
+        pin: false,
+        at: Date.now()
+      });
+      Clues.trim(st);
+      return true;
+    },
+
+    /* 满了先扔没钉的、最老的 */
+    trim(st) {
+      if (!st.clues || st.clues.length <= CLUE_MAX) return;
+      const keep = st.clues.filter(function (c) { return c.pin; });
+      const rest = st.clues.filter(function (c) { return !c.pin; }).slice(-(CLUE_MAX - keep.length));
+      st.clues = keep.concat(rest).sort(function (a, b) { return num(a.at, 0) - num(b.at, 0); });
+    },
+
+    del(card, id) {
+      const st = Director.stateOf(card);
+      if (!st) return;
+      st.clues = st.clues.filter(function (c) { return c.id !== id; });
+    },
+
+    pin(card, id) {
+      const st = Director.stateOf(card);
+      if (!st) return;
+      const c = st.clues.find(function (x) { return x.id === id; });
+      if (c) c.pin = !c.pin;
+    },
+
+    /* AI 一次最多交 3 条，多的一律不认 */
+    merge(card, arr) {
+      if (!arr || !arr.length) return 0;
+      let n = 0;
+      arr.slice(0, 3).forEach(function (x) {
+        const o = (typeof x === 'string') ? { text: x } : (x || {});
+        if (Clues.add(card, o.text, o.kind)) n++;
+      });
+      return n;
+    },
+
+    /* 喂回给模型的清单：钉住的 + 最近 12 条 */
+    block(card) {
+      const list = Clues.list(card);
+      if (!list.length) return '';
+      const seen = {}, pick = [];
+      list.filter(function (c) { return c.pin; }).concat(list.slice(-12)).forEach(function (c) {
+        if (c && !seen[c.id]) { seen[c.id] = 1; pick.push(c); }
+      });
+      const lines = pick.map(function (c) { return '· [' + (c.kind || '备注') + '] ' + c.text; });
+      return '【线索板 · 这一局已经确定的事实（不要否认，也不要重新解释）】\n' + lines.join('\n') +
+        '\n叙述里可以自然引用它们；如果和上面别的内容冲突，以这张表为准。';
+    }
+  };
+
   /* ---------------- 每回合之后的数值判定 ---------------- */
   let pendingTurn = null;
 
@@ -471,15 +580,23 @@
       '上一状态：好感 ' + Math.round(ns.affection) + '，信任 ' + Math.round(ns.trust) + '，耐心 ' + ns.patience.toFixed(1) + '，情绪 ' + ns.mood,
       '本轮导演裁定：' + verdict.mode + (verdict.reason ? '（' + verdict.reason + '）' : ''),
       '',
-      '请根据玩家的行动和本段叙述，给出这一回合结束后的变化量：',
-      '{"affection": 整数, "trust": 整数, "patience": 小数, "mood": "两到四个字的情绪", "summary": "20字以内概括本轮发生了什么", "keywords": ["3到5个名词或短语"], "importance": 1到5的整数}',
+      '请根据玩家的行动和本段叙述，给出这一回合结束后的变化量，并顺手记下这一轮冒出来的硬事实：',
+      '{"affection": 整数, "trust": 整数, "patience": 小数, "mood": "两到四个字的情绪", "summary": "20字以内概括本轮发生了什么", "keywords": ["3到5个名词或短语"], "importance": 1到5的整数, "clues": [{"text": "一条陈述，20字以内", "kind": "约定|物品|秘密|风险"}]}',
       '',
       '硬性约束：',
       '- affection 只能是 -12 到 +4 之间的变化量（不是最终值）',
       '- 裁定为 refuse 时，affection 必须 ≤ -3',
       '- 裁定为 silent 时，patience 必须 ≤ -1',
       '- 没有任何实质进展时，affection 给 0 或 1，不要随便给高分',
-      '- summary 用第三人称陈述事实，不要写"你们"'
+      '- summary 用第三人称陈述事实，不要写"你们"',
+      '',
+      'clues 是给玩家的线索板上的卡片，只记以后会反复用到的硬事实，0 到 3 条，没有就给空数组：',
+      '- 约定：玩家答应了什么、被要求做什么、许过什么承诺',
+      '- 物品：玩家拿到、交出、藏起了什么东西',
+      '- 秘密：谁知道了什么、谁在瞒什么事',
+      '- 风险：谁盯上了玩家、什么时限在逼近',
+      '- 只写这一轮新发生的；关系数值（好感多少）、气氛、心理活动都不算线索',
+      '- 寒暄、试探、没有后果的对话，clues 给空数组'
     ].join('\n');
 
     let data = null;
@@ -518,6 +635,13 @@
     }
 
     applyDelta(card, npc.id, data, verdict);
+
+    // 线索板：这一轮冒出来的硬事实，顺手记下来（重复的会被合并掉）
+    const added = Clues.merge(card, data.clues);
+    if (added) {
+      try { Storage.upsertCard(card); } catch (e) { }
+      DirectorUI.refresh();
+    }
   }
 
   function applyDelta(card, npcId, data, verdict) {
@@ -582,7 +706,7 @@
     const b = document.querySelector('.game-topbar .dr-toggle');
     if (!b) return;
     b.classList.toggle('on', !!on);
-    b.title = on ? '收起状态面板' : '打开状态面板（角色 / 地图 / 记忆）';
+    b.title = on ? '收起状态面板' : '打开状态面板（角色 / 地图 / 线索 / 记忆）';
   }
 
   function buildPanel() {
@@ -596,6 +720,7 @@
       '<div class="dr-tabs">',
       '<button data-dt="npc" class="on">角色</button>',
       '<button data-dt="map">地图</button>',
+      '<button data-dt="clue">线索</button>',
       '<button data-dt="mem">记忆</button>',
       '</div>',
       '<div class="dr-body" id="drBody"></div>'
@@ -668,7 +793,10 @@
         if (window.innerWidth > 768) return;
         const p = $('#drPanel');
         if (!p || !p.classList.contains('open')) return;
-        if (p.contains(e.target)) return;
+        // 面板里点一下会重绘内部节点，等事件冒到这里 target 已经脱离文档了。
+        // 用 dispatch 时就固定的路径判断"这一点是不是按在面板里"，否则每点一次就收起。
+        const path = (e.composedPath && e.composedPath()) || [];
+        if (path.indexOf(p) >= 0 || p.contains(e.target)) return;
         if (e.target.closest && (e.target.closest('.dr-toggle') || e.target.closest('.dr-modal-mask'))) return;
         DirectorUI.close();
       });
@@ -683,12 +811,20 @@
       }
       const st = Director.stateOf(card);
       renderItems(card, st);
+      // 线索页签带条数，玩着玩着能看见它在长
+      const clueTab = document.querySelector('#drPanel .dr-tabs button[data-dt="clue"]');
+      if (clueTab) {
+        const n = (st.clues || []).length;
+        clueTab.textContent = n ? '线索 ' + n : '线索';
+      }
       const body = $('#drBody');
       if (!body) return;
       if (panelTab === 'npc') body.innerHTML = renderNpc(card, st);
       else if (panelTab === 'map') body.innerHTML = renderMap(card, st);
+      else if (panelTab === 'clue') body.innerHTML = renderClue(card, st);
       else body.innerHTML = renderMem(card, st);
       bindPanel(card, st);
+      if (panelTab === 'clue') bindClue(card);
     }
   };
 
@@ -863,6 +999,62 @@
       }).join('');
   }
 
+  /* 线索板：AI 每回合顺手记下的硬事实，能删、能钉 */
+  function renderClue(card, st) {
+    const list = (st.clues || []).slice().reverse();
+    let h = '<div class="dr-sec">线索板' + (list.length ? ' · ' + list.length + ' 条' : '') + '</div>';
+    h += '<div class="dr-clue-add"><input id="drClueInput" maxlength="60" placeholder="记一条：答应过什么，拿到什么">' +
+      '<button id="drClueAdd" title="记下来">＋</button></div>';
+    if (!list.length) {
+      h += '<div class="dr-empty">还没有线索。<br>每回合结束，系统会顺手记下 0-3 条：<br>' +
+        '答应过的事、拿到的东西、谁知道了什么。<br>记完之后，每回合都会把它们交给 AI，<br>过很久它也不会翻脸不认账。</div>';
+      return h;
+    }
+    h += list.map(function (c) {
+      return '<div class="dr-clue' + (c.pin ? ' pin' : '') + '">' +
+        '<span class="dr-clue-k">' + esc(c.kind || '备注') + '</span>' +
+        '<span class="dr-clue-t">' + esc(c.text) + '</span>' +
+        '<button class="dr-clue-p" data-pin="' + c.id + '" title="' + (c.pin ? '取消钉住' : '钉住：每回合都交给 AI') + '">' +
+        (c.pin ? '●' : '○') + '</button>' +
+        '<button class="dr-clue-x" data-del="' + c.id + '" title="删掉">✕</button>' +
+        '</div>';
+    }).join('');
+    h += '<div class="dr-note">钉住的（●）每回合都交给 AI；没钉的只带最近 12 条。' +
+      (list.length >= CLUE_MAX ? '<br>已经满 ' + CLUE_MAX + ' 条，新线索会挤掉最老的没钉住的。' : '') + '</div>';
+    return h;
+  }
+
+  function bindClue(card) {
+    const save = function () { try { Storage.upsertCard(card); } catch (e) { } };
+    const input = $('#drClueInput');
+    const add = function () {
+      if (!input) return;
+      if (!String(input.value).trim()) return;
+      if (!Clues.add(card, input.value, '备注')) { toast('这条已经记过了'); return; }
+      save();
+      DirectorUI.refresh();
+    };
+    if ($('#drClueAdd')) $('#drClueAdd').onclick = add;
+    if (input) input.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); add(); } };
+    $$('#drPanel [data-pin]').forEach(function (el) {
+      el.onclick = function () {
+        Clues.pin(card, el.getAttribute('data-pin'));
+        save();
+        DirectorUI.refresh();
+      };
+    });
+    $$('#drPanel [data-del]').forEach(function (el) {
+      el.onclick = function () {
+        const id = el.getAttribute('data-del');
+        const c = Clues.list(card).find(function (x) { return x.id === id; });
+        if (c && !window.confirm('删掉这条线索？\n\n' + c.text)) return;
+        Clues.del(card, id);
+        save();
+        DirectorUI.refresh();
+      };
+    });
+  }
+
   /* 面板事件 */
   function bindPanel(card, st) {
     $$('#drPanel [data-lock]').forEach(function (el) {
@@ -1022,9 +1214,12 @@
       const msgs = _bm(card, input);
       const fresh = (pendingTurn && Storage.getCard(pendingTurn.cardId)) || card;
       if (!Director.on(fresh)) return msgs;
+      // 顺序有讲究：记忆在前，线索板在最后 —— 越靠近正文，模型越不会漏
       const recall = Memory.recall(fresh, input);
-      if (recall && msgs[0] && msgs[0].role === 'system') {
-        msgs[0] = { role: 'system', content: msgs[0].content + '\n\n' + recall };
+      const clue = Clues.block(fresh);
+      const add = [recall, clue].filter(Boolean).join('\n\n');
+      if (add && msgs[0] && msgs[0].role === 'system') {
+        msgs[0] = { role: 'system', content: msgs[0].content + '\n\n' + add };
       }
       return msgs;
     };
