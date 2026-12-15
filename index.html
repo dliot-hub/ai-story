@@ -750,10 +750,17 @@ function normalizeApiBase(raw) {
   s = s.replace(/\/+$/, '');
   s = s.replace(/\/chat\/completions$/i, '');
   if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
-  // 只填了域名（没有路径）：默认补 /v1 —— 中转站绝大多数是 https://域名/v1
   try {
     const u = new URL(s);
-    if (!u.pathname || u.pathname === '/') s = s.replace(/\/+$/, '') + '/v1';
+    // 误把控制台/文档页的网址当成 API 地址：去掉这些页面路径
+    const pagePath = /\/(dashboard|console|login|register|keys?|tokens?|usage|docs?|pricing)\/?$/i;
+    if (pagePath.test(u.pathname)) {
+      s = u.origin + u.pathname.replace(pagePath, '');
+      s = s.replace(/\/+$/, '');
+    }
+    const p2 = new URL(s).pathname;
+    // 只填了域名（没有路径）：默认补 /v1 —— 中转站绝大多数是 https://域名/v1
+    if (!p2 || p2 === '/') s = s.replace(/\/+$/, '') + '/v1';
   } catch (e) { }
   return s;
 }
@@ -1080,7 +1087,7 @@ D. 选项内容
 
     if (!response.ok) {
       let errMsg = '';
-      try { const eb = await response.json(); errMsg = eb.error?.message || ''; } catch {}
+      try { const eb = await response.json(); errMsg = eb.error?.message || eb.message || eb.msg || eb.code || ''; } catch {}
       const human = Settings.explain(response.status, errMsg);
       if (response.status === 401) {
         UI.toast('❌ ' + human);
@@ -1930,7 +1937,7 @@ ${card.outline ? '【故事大纲】' + card.outline : ''}
     }).then(async response => {
       if (!response.ok) {
         let errMsg = `API 错误 (${response.status})`;
-        try { const eb = await response.json(); errMsg = eb.error?.message || errMsg; } catch {}
+        try { const eb = await response.json(); errMsg = eb.error?.message || eb.message || eb.msg || eb.code || errMsg; } catch {}
         UI.isStreaming = false; UI.toast('❌ ' + errMsg); return;
       }
       const reader = response.body.getReader();
@@ -2961,6 +2968,8 @@ const Settings = {
         if (ms) ms.textContent = '❌ 拉取失败：' + m;
         return;
       }
+      const ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+      if (/text\/html/i.test(ct)) { if (ms) ms.textContent = '❌ 这个地址返回的是网页，不是 API 接口，地址要填到 /v1（例如 https://api.bailan.store/v1）'; return; }
       const list = Settings.modelIds(await res.json());
       if (!list.length) { if (ms) ms.textContent = '接口没返回模型，请手动输入模型名'; return; }
       Settings.renderModelOptions(list);
@@ -3007,6 +3016,11 @@ const Settings = {
     }
 
     if (res.ok) {
+      const ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+      if (/text\/html/i.test(ct)) {
+        Settings.setStatus('err', '❌ 这个地址返回的是网页，不是 API 接口：请把地址填到 /v1 这一层（例如 https://api.bailan.store/v1）');
+        return;
+      }
       let extra = '';
       try {
         const list = Settings.modelIds(await res.json());
