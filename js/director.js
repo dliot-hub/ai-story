@@ -40,6 +40,21 @@
   function hasGame() { try { return typeof Game !== 'undefined' && !!Game._doStream; } catch (e) { return false; } }
   function hasUI() { try { return typeof UI !== 'undefined'; } catch (e) { return false; } }
 
+  /* 当前配置的对话接口（跟随 index.html 里的「设置 → 服务商」） */
+  function chatUrl() {
+    try { if (typeof Storage !== 'undefined' && Storage.getChatUrl) return Storage.getChatUrl(); } catch (e) { }
+    return 'https://api.deepseek.com/v1/chat/completions';
+  }
+  function apiHasKey() {
+    try { if (typeof Storage !== 'undefined' && Storage.hasApiKey) return Storage.hasApiKey(); } catch (e) { }
+    try { return !!(typeof Storage !== 'undefined' && Storage.getApiKey && Storage.getApiKey()); } catch (e) { return false; }
+  }
+  function authHeaders(key) {
+    const h = { 'Content-Type': 'application/json' };
+    if (key) h['Authorization'] = 'Bearer ' + key;
+    return h;
+  }
+
   /* ---------------- 样式 ---------------- */
   const CSS = `
 .dr-panel{position:fixed;top:0;right:0;bottom:0;width:342px;max-width:92vw;background:var(--surface);
@@ -565,7 +580,7 @@
     if (!card || !Director.on(card)) return;
     const st = Director.stateOf(card);
     const key = Storage.getApiKey();
-    if (!key) return;
+    if (!key && !apiHasKey()) return;
 
     const npc = (card.director.npcs || []).find(n => n.id === verdict.npcId) || Director.currentNpc(card);
     if (!npc) return;
@@ -601,24 +616,34 @@
 
     let data = null;
     try {
-      const resp = await fetch('https://api.deepseek.com/v1/chat/completions', {
+      const payload = {
+        model: Storage.getModel(),
+        temperature: 0,
+        max_tokens: 300,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: sys },
+          { role: 'user', content: '玩家行动：' + input + '\n\n叙述：' + String(narration || '').slice(0, 1400) }
+        ]
+      };
+      let resp = await fetch(chatUrl(), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
-        body: JSON.stringify({
-          model: Storage.getModel(),
-          temperature: 0,
-          max_tokens: 300,
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: sys },
-            { role: 'user', content: '玩家行动：' + input + '\n\n叙述：' + String(narration || '').slice(0, 1400) }
-          ]
-        })
+        headers: authHeaders(key),
+        body: JSON.stringify(payload)
       });
+      // 有的 OpenAI 兼容接口不支持 response_format，去掉再试一次
+      if (!resp.ok && (resp.status === 400 || resp.status === 422)) {
+        delete payload.response_format;
+        resp = await fetch(chatUrl(), {
+          method: 'POST',
+          headers: authHeaders(key),
+          body: JSON.stringify(payload)
+        });
+      }
       if (resp.ok) {
         const j = await resp.json();
         const txt = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-        if (txt) data = JSON.parse(txt);
+        if (txt) data = JSON.parse(extractJSON(txt));
       }
     } catch (e) { console.warn('[director] 数值判定失败', e && e.message); }
 
@@ -1161,16 +1186,16 @@
 
     if (kind === 'mind') {
       const key = Storage.getApiKey();
-      if (!key) { toast('先设置 API Key'); return; }
+      if (!key && !apiHasKey()) { toast('先设置 API Key'); return; }
       const npc = Director.currentNpc(card);
       if (!npc) return;
       const ns = st.npcs[npc.id];
       showModal('读心 · ' + npc.name, '<div class="dr-say">正在看…</div>');
       const mask = document.querySelectorAll('.dr-modal-mask');
       const box = mask[mask.length - 1].querySelector('.dr-say');
-      fetch('https://api.deepseek.com/v1/chat/completions', {
+      fetch(chatUrl(), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+        headers: authHeaders(key),
         body: JSON.stringify({
           model: Storage.getModel(), temperature: 0.9, max_tokens: 260,
           messages: [
@@ -1798,21 +1823,30 @@
     const timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) { } }, 120000) : null;
     let resp;
     try {
-      resp = await fetch('https://api.deepseek.com/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
-        signal: ctl ? ctl.signal : undefined,
-        body: JSON.stringify({
-          model: model,
-          temperature: 0.3,
-          max_tokens: 8000,
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: FILL_SYSTEM },
-            { role: 'user', content: ud + text }
-          ]
-        })
-      });
+      const payload = {
+        model: model,
+        temperature: 0.3,
+        max_tokens: 8000,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: FILL_SYSTEM },
+          { role: 'user', content: ud + text }
+        ]
+      };
+      const doFetch = function () {
+        return fetch(chatUrl(), {
+          method: 'POST',
+          headers: authHeaders(key),
+          signal: ctl ? ctl.signal : undefined,
+          body: JSON.stringify(payload)
+        });
+      };
+      resp = await doFetch();
+      // 有的兼容接口不支持 response_format：去掉再试一次
+      if (!resp.ok && (resp.status === 400 || resp.status === 422)) {
+        delete payload.response_format;
+        resp = await doFetch();
+      }
     } catch (e) {
       throw new Error(e && e.name === 'AbortError' ? '等了 2 分钟没回应，试试少贴一点' : '网络不通（' + e.message + '）');
     } finally {
@@ -1823,6 +1857,7 @@
       if (resp.status === 401) throw new Error('API Key 无效或过期（401），去设置里换一个');
       if (resp.status === 402) throw new Error('余额不足（402）');
       if (resp.status === 429) throw new Error('请求太密（429），等几秒再来');
+      if (resp.status === 404) throw new Error('接口地址不对（404）：检查设置里的 API 地址和模型名');
       throw new Error('接口 ' + resp.status + '：' + t.slice(0, 90));
     }
     const j = await resp.json();
@@ -1836,7 +1871,7 @@
   async function askFill(text, onStep) {
     let key = '';
     try { key = (typeof Storage !== 'undefined' && Storage.getApiKey) ? (Storage.getApiKey() || '') : ''; } catch (e) { }
-    if (!key) return { local: true, data: parseLocal(text) };
+    if (!key && !apiHasKey()) return { local: true, data: parseLocal(text) };
 
     const model = (Storage.getModel && Storage.getModel()) || 'deepseek-chat';
     const chunks = splitChunks(text);
@@ -2342,7 +2377,8 @@
 
     window.fetch = function (url, opt) {
       const u = String(url);
-      if (u.indexOf('api.deepseek.com') < 0) return realFetch(url, opt);
+      // 预览模式拦截所有对话接口（不管设置里配的是哪家服务商）
+      if (u.indexOf('/chat/completions') < 0 && u.indexOf('api.deepseek.com') < 0) return realFetch(url, opt);
 
       let body = {};
       try { body = JSON.parse((opt && opt.body) || '{}'); } catch (e) { }

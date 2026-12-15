@@ -576,28 +576,35 @@ body {
   <div class="modal">
     <h3>⚙️ API 设置</h3>
     <div class="form-group">
-      <label>DeepSeek API Key</label>
+      <label>服务商</label>
+      <select id="providerSelect" onchange="Settings.onProviderChange()"></select>
+    </div>
+    <div class="form-group">
+      <label>API 地址 <span style="font-weight:400;color:var(--text-secondary);font-size:.7rem;">（OpenAI 兼容，填到 /v1 这一层）</span></label>
+      <input type="text" id="apiBaseInput" placeholder="https://api.deepseek.com/v1" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="form-group">
+      <label>API Key</label>
       <input type="password" id="apiKeyInput" placeholder="sk-...">
       <div class="api-status" id="apiStatus"></div>
     </div>
     <div class="form-group">
-      <label>模型</label>
-      <select id="modelSelect">
-        <option value="deepseek-chat">deepseek-chat</option>
-        <option value="deepseek-reasoner">deepseek-reasoner</option>
-      </select>
+      <label>模型
+        <button type="button" id="fetchModelsBtn" onclick="Settings.fetchModels()" style="float:right;background:none;border:1px solid var(--border);color:var(--text-secondary);border-radius:4px;cursor:pointer;font-size:.68rem;padding:2px 8px;font-family:inherit;">⟳ 拉取模型列表</button>
+      </label>
+      <input type="text" id="modelInput" list="modelDatalist" placeholder="deepseek-chat" autocomplete="off" spellcheck="false">
+      <datalist id="modelDatalist"></datalist>
+      <div id="modelStatus" style="font-size:.7rem;color:var(--text-secondary);margin-top:4px;"></div>
     </div>
-    <div style="font-size:0.75rem;color:var(--text-secondary);margin-bottom:12px;">
-      💡 Key 仅存浏览器本地。<br>
-      获取：<a href="https://platform.deepseek.com/api_keys" target="_blank" style="color:var(--accent);">platform.deepseek.com/api_keys</a><br>
-      <span style="color:var(--text-secondary);opacity:.8">出现 Authentication Fails = 这个 Key 已失效（被删除、抄错、或复制成了示例文本），只能在上面链接里重新建一个。</span>
+    <div style="font-size:0.75rem;color:var(--text-secondary);margin-bottom:12px;" id="providerHint">
+      💡 设置只存浏览器本地。支持任何 OpenAI 兼容的 /chat/completions 接口（DeepSeek、硅基流动、Kimi、智谱、通义、OpenAI、OpenRouter、本地 Ollama 等）。
     </div>
     <div class="form-actions">
       <button class="btn-secondary" onclick="Settings.test()">🔍 测试连接</button>
       <button class="btn-primary" onclick="Settings.save()">💾 保存</button>
       <button class="btn-secondary" onclick="UI.closeSettings()">取消</button>
     </div>
-    <div id="buildTagLine" style="margin-top:14px;font-size:0.7rem;color:var(--text-secondary);opacity:.7;text-align:center;">构建 2026-12-14 · 含导演层 / 一键填充 / 手机版</div>
+    <div id="buildTagLine" style="margin-top:14px;font-size:0.7rem;color:var(--text-secondary);opacity:.7;text-align:center;">构建 2026-12-15 · 多模型 API / 导演层 / 线索板 / 一键填充 / 手机版</div>
   </div>
 </div>
 
@@ -657,7 +664,7 @@ body {
 /* ========================================
    常量
    ======================================== */
-const BUILD_TAG = '构建 2026-12-14 · 导演层 / 线索板 / 一键填充 / 手机版';
+const BUILD_TAG = '构建 2026-12-15 · 多模型 API / 导演层 / 线索板 / 一键填充 / 手机版';
 
 const COVER_EMOJIS = [
   '🧙‍♂️','🧝‍♀️','🐉','⚔️','🛡️','🏰','🔮','✨','🗡️','🌙','🪄',
@@ -668,6 +675,82 @@ const COVER_EMOJIS = [
   '💕','💘','🌹','💌','🎀','💝','💗',
   '🗺️','🧭','⛰️','🌊','🏴‍☠️','🎯','💡','🔥','🌟'
 ];
+
+/* ========================================
+   AI 服务商（全部走 OpenAI 兼容的 /chat/completions）
+   ======================================== */
+const AIProviders = {
+  deepseek: {
+    name: 'DeepSeek',
+    base: 'https://api.deepseek.com/v1',
+    models: ['deepseek-chat', 'deepseek-reasoner'],
+    keyUrl: 'https://platform.deepseek.com/api_keys'
+  },
+  siliconflow: {
+    name: '硅基流动 SiliconFlow',
+    base: 'https://api.siliconflow.cn/v1',
+    models: ['deepseek-ai/DeepSeek-V3', 'Qwen/Qwen2.5-72B-Instruct', 'THUDM/glm-4-9b-chat']
+  },
+  moonshot: {
+    name: 'Kimi / Moonshot',
+    base: 'https://api.moonshot.cn/v1',
+    models: ['moonshot-v1-8k', 'moonshot-v1-32k', 'kimi-latest']
+  },
+  zhipu: {
+    name: '智谱 GLM',
+    base: 'https://open.bigmodel.cn/api/paas/v4',
+    models: ['glm-4-flash', 'glm-4-air', 'glm-4-plus']
+  },
+  qwen: {
+    name: '通义千问 Qwen',
+    base: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    models: ['qwen-turbo', 'qwen-plus', 'qwen-max']
+  },
+  openai: {
+    name: 'OpenAI',
+    base: 'https://api.openai.com/v1',
+    models: ['gpt-4o-mini', 'gpt-4o']
+  },
+  openrouter: {
+    name: 'OpenRouter',
+    base: 'https://openrouter.ai/api/v1',
+    models: ['deepseek/deepseek-chat', 'openai/gpt-4o-mini']
+  },
+  groq: {
+    name: 'Groq',
+    base: 'https://api.groq.com/openai/v1',
+    models: ['llama-3.3-70b-versatile']
+  },
+  ollama: {
+    name: '本地 Ollama（免 Key）',
+    base: 'http://127.0.0.1:11434/v1',
+    models: ['qwen2.5:14b', 'llama3.1:8b'],
+    noKey: true
+  },
+  custom: {
+    name: '中转站 / 自定义（OpenAI 兼容）',
+    base: '',
+    models: [],
+    noKey: true
+  }
+};
+
+// 把用户填的地址整理成 base（…/v1 这一层）：容忍末尾斜杠、直接粘了 /chat/completions、漏了 https://
+function normalizeApiBase(raw) {
+  let s = String(raw || '').trim().replace(/[\u200b-\u200d\ufeff]/g, '');
+  if (!s) return AIProviders.deepseek.base;
+  s = s.replace(/\/+$/, '');
+  s = s.replace(/\/chat\/completions$/i, '');
+  if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+  return s;
+}
+
+// 请求头：有 Key 才带 Authorization（本地 Ollama / 无鉴权网关可以不带）
+function apiHeaders(key) {
+  const h = { 'Content-Type': 'application/json' };
+  if (key) h['Authorization'] = 'Bearer ' + key;
+  return h;
+}
 
 /* ========================================
    数据管理
@@ -703,7 +786,23 @@ const Storage = {
   getApiKey() { return this.get('api_key', ''); },
   setApiKey(key) { this.set('api_key', key); },
   getModel() { return this.get('model', 'deepseek-chat'); },
-  setModel(model) { this.set('model', model); }
+  setModel(model) { this.set('model', model); },
+
+  // ---- 多服务商（所有请求走 OpenAI 兼容的 {base}/chat/completions） ----
+  getProvider() { const p = this.get('api_provider', 'deepseek'); return AIProviders[p] ? p : 'deepseek'; },
+  setProvider(id) { this.set('api_provider', AIProviders[id] ? id : 'deepseek'); },
+  getApiBase() {
+    const prov = AIProviders[this.getProvider()] || AIProviders.deepseek;
+    return normalizeApiBase(this.get('api_base', '') || prov.base);
+  },
+  setApiBase(base) { this.set('api_base', normalizeApiBase(base)); },
+  getChatUrl() { return this.getApiBase() + '/chat/completions'; },
+  // 本地 Ollama / 自定义本地网关可以不带 Key
+  keyOptional() {
+    const prov = AIProviders[this.getProvider()];
+    return !!(prov && prov.noKey);
+  },
+  hasApiKey() { return !!this.getApiKey() || this.keyOptional(); }
 };
 
 /* ========================================
@@ -941,16 +1040,16 @@ D. 选项内容
   // 流式调用
   async streamChat(card, userInput, onChunk, onDone, onError) {
     const apiKey = Storage.getApiKey();
-    if (!apiKey) { onError('请先在设置中填入 DeepSeek API Key'); return; }
+    if (!apiKey && !Storage.hasApiKey()) { onError('请先在设置中填入 API Key'); return; }
 
     const messages = this.buildMessages(card, userInput);
     const model = Storage.getModel();
 
     let response;
     try {
-      response = await fetch('https://api.deepseek.com/v1/chat/completions', {
+      response = await fetch(Storage.getChatUrl(), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+        headers: apiHeaders(apiKey),
         body: JSON.stringify({ model, messages, stream: true, temperature: 0.85 })
       });
     } catch (e) {
@@ -1058,7 +1157,7 @@ const UI = {
     this.currentCardId = null;
     Storage.set('current_card_id', null);
 
-    const noKey = !Storage.getApiKey();
+    const noKey = !Storage.hasApiKey();
     if (cards.length === 0) {
       main.innerHTML = `
         <div class="empty-state">
@@ -1606,8 +1705,7 @@ const UI = {
 
   // ========== 弹窗 ==========
   showSettings() {
-    document.getElementById('apiKeyInput').value = Storage.getApiKey();
-    document.getElementById('modelSelect').value = Storage.getModel();
+    Settings.fillForm();
     document.getElementById('settingsModal').classList.add('show');
     this.updateApiStatus();
   },
@@ -1615,7 +1713,7 @@ const UI = {
   updateApiStatus() {
     const el = document.getElementById('apiStatus');
     if (!el) return;
-    if (Storage.getApiKey()) { el.className = 'api-status ok'; el.textContent = '✅ API Key 已配置'; }
+    if (Storage.hasApiKey()) { el.className = 'api-status ok'; el.textContent = '✅ API 已配置'; }
     else { el.className = 'api-status err'; el.textContent = '⚠️ 未配置，请先设置'; }
   },
 
@@ -1694,7 +1792,7 @@ const Game = {
   startStory(cardId) {
     const card = Storage.getCard(cardId);
     if (!card) return;
-    if (!Storage.getApiKey()) { UI.toast('⚠️ 请先设置 API Key'); UI.showSettings(); return; }
+    if (!Storage.hasApiKey()) { UI.toast('⚠️ 请先设置 API Key'); UI.showSettings(); return; }
 
     UI.showTyping(); UI.isStreaming = true;
     let fullResponse = '';
@@ -1780,7 +1878,7 @@ const Game = {
   // AI 问答（不存入故事进度，使用精简上下文）
   _doQA(cardId, question) {
     const card = Storage.getCard(cardId); if (!card) return;
-    if (!Storage.getApiKey()) { UI.toast('⚠️ 请先设置 API Key'); return; }
+    if (!Storage.hasApiKey()) { UI.toast('⚠️ 请先设置 API Key'); return; }
     UI.isStreaming = true;
     let fullResponse = '';
     let firstChunk = true;
@@ -1803,9 +1901,9 @@ ${card.outline ? '【故事大纲】' + card.outline : ''}
     // 直接调用底层 API 流式请求（绕过 buildMessages 避免带历史）
     const apiKey = Storage.getApiKey();
     const model = Storage.getModel();
-    fetch('https://api.deepseek.com/v1/chat/completions', {
+    fetch(Storage.getChatUrl(), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+      headers: apiHeaders(apiKey),
       body: JSON.stringify({ model, messages: qaMessages, stream: true, temperature: 0.7 })
     }).then(async response => {
       if (!response.ok) {
@@ -2641,18 +2739,103 @@ const Settings = {
       .trim();
   },
 
+  // 从 /models 的返回里捞出模型 id 列表（各家字段略有差异）
+  modelIds(d) {
+    const arr = Array.isArray(d) ? d : ((d && (d.data || d.models)) || []);
+    if (!Array.isArray(arr)) return [];
+    return arr.map(m => (typeof m === 'string') ? m : (m && (m.id || m.name || m.model)) || '').filter(Boolean);
+  },
+
+  renderModelOptions(models) {
+    const dl = document.getElementById('modelDatalist');
+    if (!dl) return;
+    dl.innerHTML = (models || []).map(m => `<option value="${String(m).replace(/"/g, '&quot;')}"></option>`).join('');
+  },
+
+  applyProviderHint(prov) {
+    const h = document.getElementById('providerHint');
+    if (!h) return;
+    h.innerHTML = prov && prov.keyUrl
+      ? `💡 设置只存浏览器本地。获取 Key：<a href="${prov.keyUrl}" target="_blank" style="color:var(--accent);">${prov.keyUrl.replace(/^https?:\/\//, '')}</a>`
+      : '💡 设置只存浏览器本地。支持任何 OpenAI 兼容的 /chat/completions 接口，模型名按服务商文档填。';
+  },
+
+  // 打开设置弹窗时，把当前保存的配置填进表单
+  fillForm() {
+    const cur = Storage.getProvider();
+    const sel = document.getElementById('providerSelect');
+    if (sel) {
+      sel.innerHTML = Object.keys(AIProviders).map(id =>
+        `<option value="${id}">${AIProviders[id].name}</option>`).join('');
+      sel.value = cur;
+    }
+    const prov = AIProviders[cur] || AIProviders.deepseek;
+    const baseEl = document.getElementById('apiBaseInput');
+    if (baseEl) baseEl.value = Storage.getApiBase();
+    const keyEl = document.getElementById('apiKeyInput');
+    if (keyEl) keyEl.value = Storage.getApiKey();
+    const modelEl = document.getElementById('modelInput');
+    if (modelEl) {
+      modelEl.value = Storage.getModel();
+      modelEl.placeholder = (prov.models && prov.models[0]) || '模型名，例如 deepseek-chat';
+    }
+    Settings.renderModelOptions(prov.models || []);
+    const ms = document.getElementById('modelStatus');
+    if (ms) ms.textContent = '';
+    Settings.applyProviderHint(prov);
+  },
+
+  // 切换服务商：换默认地址和推荐模型列表
+  onProviderChange() {
+    const id = document.getElementById('providerSelect').value;
+    const prov = AIProviders[id] || AIProviders.deepseek;
+    const baseEl = document.getElementById('apiBaseInput');
+    if (baseEl) baseEl.value = prov.base || '';
+    const modelEl = document.getElementById('modelInput');
+    if (modelEl) {
+      const cur = (modelEl.value || '').trim();
+      const known = Object.keys(AIProviders).some(k => (AIProviders[k].models || []).indexOf(cur) >= 0);
+      if (!cur || (known && (prov.models || []).indexOf(cur) < 0 && prov.models && prov.models.length)) {
+        modelEl.value = (prov.models && prov.models[0]) || '';
+      }
+      modelEl.placeholder = (prov.models && prov.models[0]) || '模型名，例如 deepseek-chat';
+    }
+    Settings.renderModelOptions(prov.models || []);
+    const ms = document.getElementById('modelStatus');
+    if (ms) ms.textContent = '';
+    Settings.applyProviderHint(prov);
+  },
+
+  // 读设置表单（不依赖是否保存）
+  collectForm() {
+    const provId = (document.getElementById('providerSelect') || {}).value || 'deepseek';
+    const prov = AIProviders[provId] || AIProviders.deepseek;
+    const baseRaw = (document.getElementById('apiBaseInput') || {}).value || prov.base || '';
+    const base = normalizeApiBase(baseRaw);
+    const raw = (document.getElementById('apiKeyInput') || {}).value || '';
+    const key = Settings.cleanKey(raw);
+    let model = ((document.getElementById('modelInput') || {}).value || '').trim();
+    if (!model) model = (prov.models && prov.models[0]) || 'deepseek-chat';
+    return { provId, prov, base, raw, key, model };
+  },
+
   // 本地体检：不联网就能发现的低级错误
-  inspect(key, raw) {
-    if (!key) return { block: true, msg: '还没填 Key' };
+  inspect(key, raw, provId) {
+    const prov = AIProviders[provId] || AIProviders.deepseek;
+    if (!key) return prov.noKey ? { block: false } : { block: true, msg: '还没填 Key' };
     if (key !== String(raw || '').trim()) {
       // 只是被清掉了首尾杂质，放行但要提示
       if (!/\s/.test(key)) return { block: false, note: '已自动去掉首尾引号或空格' };
     }
     if (/\s/.test(key)) return { block: true, msg: 'Key 中间有空格或换行，复制时被截断了，请重新复制' };
-    if (!/^sk-/.test(key)) return { block: true, msg: 'DeepSeek 的 Key 一定以 sk- 开头，这个不是' };
-    if (key.length < 24) return { block: true, msg: `太短了（${key.length} 位），正式 Key 大约 35 位` };
-    if (/(your|example|placeholder|填入|粘贴|xxx|api-key)/i.test(key.slice(3))) {
-      return { block: true, msg: '这看起来是示例文本（形如 sk-your-api-key），不是真 Key' };
+    if (provId === 'deepseek') {
+      if (!/^sk-/.test(key)) return { block: true, msg: 'DeepSeek 的 Key 一定以 sk- 开头，这个不是' };
+      if (key.length < 24) return { block: true, msg: `太短了（${key.length} 位），正式 Key 大约 35 位` };
+    } else if (key.length < 8) {
+      return { block: true, msg: `太短了（${key.length} 位），不像一个完整的 Key` };
+    }
+    if (/(your|example|placeholder|填入|粘贴|xxx|api-key)/i.test(key)) {
+      return { block: true, msg: '这看起来是示例文本，不是真 Key' };
     }
     return { block: false };
   },
@@ -2664,22 +2847,47 @@ const Settings = {
     el.textContent = text;
   },
 
-  async test() {
-    const raw = document.getElementById('apiKeyInput').value;
-    const key = Settings.cleanKey(raw);
-    const ins = Settings.inspect(key, raw);
-    if (ins.block) { Settings.setStatus('err', '❌ ' + ins.msg); return; }
+  // 拉取模型列表（填进模型框的下拉候选）
+  async fetchModels() {
+    const f = Settings.collectForm();
+    const ms = document.getElementById('modelStatus');
+    const btn = document.getElementById('fetchModelsBtn');
+    if (!/^https?:\/\//i.test(f.base)) { if (ms) ms.textContent = '❌ 先填好 API 地址'; return; }
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ 拉取中…'; }
+    if (ms) ms.textContent = '⏳ 正在拉取模型列表…';
+    try {
+      const res = await fetch(f.base + '/models', { headers: apiHeaders(f.key) });
+      if (!res.ok) {
+        let m = 'HTTP ' + res.status;
+        try { const eb = await res.json(); m = eb.error?.message || eb.message || m; } catch (e) { }
+        if (res.status === 401) m = 'Key 无效（401）';
+        if (ms) ms.textContent = '❌ 拉取失败：' + m + '（也可以直接手动输入模型名）';
+        return;
+      }
+      const list = Settings.modelIds(await res.json());
+      if (!list.length) { if (ms) ms.textContent = '接口没返回模型，请手动输入模型名'; return; }
+      Settings.renderModelOptions(list);
+      if (ms) ms.textContent = `✅ 共 ${list.length} 个模型，点模型框可下拉选择，也可以手动输入`;
+    } catch (e) {
+      if (ms) ms.textContent = '❌ 连不上：' + e.message;
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '⟳ 拉取模型列表'; }
+    }
+  },
 
-    Settings.setStatus('', '⏳ 正在连接 DeepSeek…');
+  async test() {
+    const f = Settings.collectForm();
+    const ins = Settings.inspect(f.key, f.raw, f.provId);
+    if (ins.block) { Settings.setStatus('err', '❌ ' + ins.msg); return; }
+    if (!/^https?:\/\//i.test(f.base)) { Settings.setStatus('err', '❌ API 地址应以 http:// 或 https:// 开头'); return; }
+
+    Settings.setStatus('', '⏳ 正在连接 ' + f.prov.name + '…');
     const t0 = Date.now();
     let res;
     try {
-      // 余额接口不消耗 token，最适合验 Key
-      res = await fetch('https://api.deepseek.com/user/balance', {
-        headers: { Authorization: 'Bearer ' + key }
-      });
+      res = await fetch(f.base + '/models', { headers: apiHeaders(f.key) });
     } catch (e) {
-      Settings.setStatus('err', '❌ 连不上 api.deepseek.com：' + e.message + '（检查网络/代理）');
+      Settings.setStatus('err', '❌ 连不上 ' + f.base + '：' + e.message + '（检查网络/代理/地址）');
       return;
     }
 
@@ -2687,53 +2895,91 @@ const Settings = {
     if (res.ok) {
       let extra = '';
       try {
-        const d = await res.json();
-        const b = (d.balance_infos || [])[0];
-        if (b) extra = `｜余额 ${b.total_balance} ${b.currency || ''}`;
-        if (b && Number(b.total_balance) <= 0) extra += '（已欠费，能连上但发不出请求）';
+        const list = Settings.modelIds(await res.json());
+        if (list.length) { extra = `｜可用模型 ${list.length} 个`; Settings.renderModelOptions(list); }
       } catch (e) { }
+      // DeepSeek 额外看一眼余额（不消耗 token）
+      if (f.provId === 'deepseek') {
+        try {
+          const bres = await fetch('https://api.deepseek.com/user/balance', { headers: apiHeaders(f.key) });
+          if (bres.ok) {
+            const d = await bres.json();
+            const b = (d.balance_infos || [])[0];
+            if (b) extra += `｜余额 ${b.total_balance} ${b.currency || ''}`;
+            if (b && Number(b.total_balance) <= 0) extra += '（已欠费，能连上但发不出请求）';
+          }
+        } catch (e) { }
+      }
       Settings.setStatus('ok', `✅ 连接成功（${ms}ms）${extra}`);
       if (ins.note) UI.toast('ℹ️ ' + ins.note);
       return;
     }
 
+    // 有的兼容接口没有 /models：退回用一次 1 token 的对话来验
+    if ([400, 404, 405, 501].indexOf(res.status) >= 0) {
+      try {
+        const r2 = await fetch(f.base + '/chat/completions', {
+          method: 'POST', headers: apiHeaders(f.key),
+          body: JSON.stringify({ model: f.model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 1 })
+        });
+        if (r2.ok) {
+          Settings.setStatus('ok', `✅ 对话接口连通（${Date.now() - t0}ms · 模型 ${f.model}）`);
+          if (ins.note) UI.toast('ℹ️ ' + ins.note);
+          return;
+        }
+        if (r2.status === 401) { Settings.setStatus('err', '❌ Key 无效（401），检查 Key 是否抄错或已过期'); return; }
+        let m2 = 'HTTP ' + r2.status;
+        try { const eb = await r2.json(); m2 = eb.error?.message || eb.message || m2; } catch (e) { }
+        Settings.setStatus('err', '❌ ' + m2);
+        return;
+      } catch (e) {
+        Settings.setStatus('err', '❌ 连不上 ' + f.base + '：' + e.message);
+        return;
+      }
+    }
+
     if (res.status === 401) {
-      Settings.setStatus('err', '❌ Key 无效（401）：这个 Key 已被删除、被重置，或不是完整的 Key。请到 platform.deepseek.com/api_keys 重新创建');
+      Settings.setStatus('err', '❌ Key 无效（401）：这个 Key 已被删除、被重置，或不是完整的 Key。');
     } else if (res.status === 402) {
-      Settings.setStatus('err', '❌ Key 有效但余额不足（402），去 DeepSeek 控制台充值');
+      Settings.setStatus('err', '❌ Key 有效但余额不足（402），去 ' + f.prov.name + ' 控制台充值');
     } else if (res.status === 429) {
       Settings.setStatus('err', '❌ 请求太频繁（429），等一下再试');
     } else {
       let msg = `HTTP ${res.status}`;
-      try { const eb = await res.json(); msg = eb.error?.message || msg; } catch (e) { }
+      try { const eb = await res.json(); msg = eb.error?.message || eb.message || msg; } catch (e) { }
       Settings.setStatus('err', '❌ ' + msg);
     }
   },
 
   save() {
-    const raw = document.getElementById('apiKeyInput').value;
-    const key = Settings.cleanKey(raw);
-    if (key) {
-      const ins = Settings.inspect(key, raw);
+    const f = Settings.collectForm();
+    if (f.key) {
+      const ins = Settings.inspect(f.key, f.raw, f.provId);
       if (ins.block) {
         // 明显不对的，仍然存（用户可能执意），但要拦住并说清楚
         Settings.setStatus('err', '❌ ' + ins.msg + '　—— 已存下，但一定发不出请求');
       }
     }
-    Storage.setApiKey(key);
-    Storage.setModel(document.getElementById('modelSelect').value);
+    Storage.setProvider(f.provId);
+    Storage.setApiBase(f.base);
+    Storage.setApiKey(f.key);
+    Storage.setModel(f.model);
     UI.closeSettings();
-    const tail = key ? '（尾号 ' + key.slice(-4) + '）' : '';
-    UI.toast(key ? '✅ 设置已保存' + tail : '⚠️ 已清空 Key，当前为演示模式');
+    UI.updateApiStatus();
+    const tail = f.key ? '（尾号 ' + f.key.slice(-4) + '）' : '';
+    const ok = f.key || f.prov.noKey;
+    UI.toast(ok ? `✅ 设置已保存 · ${f.prov.name} · ${f.model}${tail}` : '⚠️ 已清空 Key，当前为演示模式');
   },
 
   // 把接口报错翻译成人话
   explain(status, msg) {
+    const prov = (typeof AIProviders !== 'undefined' && AIProviders[Storage.getProvider()]) || AIProviders.deepseek;
     if (status === 401) return 'Key 无效：这个 Key 已被删除或抄错，请到设置里换一个新的';
-    if (status === 402) return 'DeepSeek 余额不足，请充值';
+    if (status === 402) return prov.name + ' 余额不足，请充值';
+    if (status === 404) return '接口地址不对（404）：检查设置里的 API 地址和模型名';
     if (status === 429) return '请求太频繁，等几秒再试';
     if (status === 400) return '请求被拒：' + (msg || '参数异常');
-    if (status === 503) return 'DeepSeek 服务繁忙，稍后再试';
+    if (status === 503) return prov.name + ' 服务繁忙，稍后再试';
     return msg || ('HTTP ' + status);
   }
 };
@@ -2770,7 +3016,7 @@ async function init() {
   }
 
   // 没有 Key：有卡时提示配置；没卡时留在引导页，别用弹窗盖住「创建第一张卡」
-  if (!Storage.getApiKey() && Storage.getCards().length > 0) setTimeout(() => UI.showSettings(), 600);
+  if (!Storage.hasApiKey() && Storage.getCards().length > 0) setTimeout(() => UI.showSettings(), 600);
 
   // 更新同步按钮样式
   if (CloudSync.isEnabled()) {
@@ -2820,6 +3066,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 })();
 </script>
 <!-- 导演层：确定性裁定 / 长期记忆 / 心锁 / 地图 / 状态面板 -->
-<script src="js/director.js?v=20261214d"></script>
+<script src="js/director.js?v=20261215a"></script>
 </body>
 </html>
