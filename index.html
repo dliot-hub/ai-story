@@ -592,8 +592,10 @@ body {
       <input type="text" id="apiBaseInput" placeholder="https://api.deepseek.com/v1" autocomplete="off" spellcheck="false">
     </div>
     <div class="form-group">
-      <label>API Key</label>
-      <input type="password" id="apiKeyInput" placeholder="sk-...">
+      <label>API Key
+        <button type="button" id="keyEyeBtn" onclick="Settings.toggleKeyEye()" style="float:right;background:none;border:1px solid var(--border);color:var(--text-secondary);border-radius:4px;cursor:pointer;font-size:.68rem;padding:2px 8px;font-family:inherit;">👁 显示</button>
+      </label>
+      <input type="text" id="apiKeyInput" placeholder="sk-..." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="-webkit-text-security: disc; text-security: disc; font-family: ui-monospace, Menlo, Consolas, monospace;">
       <div class="api-status" id="apiStatus"></div>
     </div>
     <div class="form-group">
@@ -2772,6 +2774,23 @@ const Settings = {
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
       { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
     ));
+  },
+
+  // 显示/隐藏 API Key（用普通文本框 + CSS 遮蔽，不用 type=password，免得手机弹出安全键盘打不开粘贴板）
+  toggleKeyEye() {
+    const el = document.getElementById('apiKeyInput');
+    const btn = document.getElementById('keyEyeBtn');
+    if (!el) return;
+    const hidden = (el.style.webkitTextSecurity !== 'none') && (el.style.textSecurity !== 'none');
+    if (hidden) {
+      el.style.webkitTextSecurity = 'none';
+      el.style.textSecurity = 'none';
+      if (btn) btn.textContent = '🙈 隐藏';
+    } else {
+      el.style.webkitTextSecurity = 'disc';
+      el.style.textSecurity = 'disc';
+      if (btn) btn.textContent = '👁 显示';
+    }
   },
 
   // 从 /models 的返回里捞出模型 id 列表（各家字段略有差异）
