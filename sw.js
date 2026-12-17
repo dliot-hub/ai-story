@@ -1,4 +1,4 @@
-const CACHE = 'story-weaver-v12';
+const CACHE = 'story-weaver-v13';
 
 // 用相对路径：既能跑在 GitHub Pages 的 /ai-story/ 子目录，也能跑在本地根目录
 const FILES = [

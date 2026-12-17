@@ -607,7 +607,7 @@ body {
       <div id="modelStatus" style="font-size:.7rem;color:var(--text-secondary);margin-top:4px;"></div>
     </div>
     <div style="font-size:0.75rem;color:var(--text-secondary);margin-bottom:12px;" id="providerHint">
-      💡 设置只存浏览器本地。支持任何 OpenAI 兼容的 /chat/completions 接口（DeepSeek、硅基流动、Kimi、智谱、通义、OpenAI、OpenRouter、本地 Ollama 等）。
+      💡 设置只存浏览器本地。支持任何 OpenAI 兼容的 /chat/completions 接口（OpenAI、Claude、Grok、Gemini、DeepSeek，或任何中转站）。
     </div>
     <div class="form-actions">
       <button class="btn-secondary" onclick="Settings.test()">🔍 测试连接</button>
@@ -690,52 +690,31 @@ const COVER_EMOJIS = [
    AI 服务商（全部走 OpenAI 兼容的 /chat/completions）
    ======================================== */
 const AIProviders = {
+  openai: {
+    name: 'OpenAI',
+    base: 'https://api.openai.com/v1',
+    models: ['gpt-5', 'gpt-5-mini', 'gpt-4o', 'gpt-4o-mini']
+  },
+  claude: {
+    name: 'Claude（Anthropic）',
+    base: 'https://api.anthropic.com/v1',
+    models: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-fable-5-2']
+  },
+  grok: {
+    name: 'Grok（xAI）',
+    base: 'https://api.x.ai/v1',
+    models: ['grok-4', 'grok-4-fast', 'grok-3']
+  },
+  gemini: {
+    name: 'Gemini（Google）',
+    base: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    models: ['gemini-2.5-pro', 'gemini-2.5-flash']
+  },
   deepseek: {
     name: 'DeepSeek',
     base: 'https://api.deepseek.com/v1',
     models: ['deepseek-chat', 'deepseek-reasoner'],
     keyUrl: 'https://platform.deepseek.com/api_keys'
-  },
-  siliconflow: {
-    name: '硅基流动 SiliconFlow',
-    base: 'https://api.siliconflow.cn/v1',
-    models: ['deepseek-ai/DeepSeek-V3', 'Qwen/Qwen2.5-72B-Instruct', 'THUDM/glm-4-9b-chat']
-  },
-  moonshot: {
-    name: 'Kimi / Moonshot',
-    base: 'https://api.moonshot.cn/v1',
-    models: ['moonshot-v1-8k', 'moonshot-v1-32k', 'kimi-latest']
-  },
-  zhipu: {
-    name: '智谱 GLM',
-    base: 'https://open.bigmodel.cn/api/paas/v4',
-    models: ['glm-4-flash', 'glm-4-air', 'glm-4-plus']
-  },
-  qwen: {
-    name: '通义千问 Qwen',
-    base: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    models: ['qwen-turbo', 'qwen-plus', 'qwen-max']
-  },
-  openai: {
-    name: 'OpenAI',
-    base: 'https://api.openai.com/v1',
-    models: ['gpt-4o-mini', 'gpt-4o']
-  },
-  openrouter: {
-    name: 'OpenRouter',
-    base: 'https://openrouter.ai/api/v1',
-    models: ['deepseek/deepseek-chat', 'openai/gpt-4o-mini']
-  },
-  groq: {
-    name: 'Groq',
-    base: 'https://api.groq.com/openai/v1',
-    models: ['llama-3.3-70b-versatile']
-  },
-  ollama: {
-    name: '本地 Ollama（免 Key）',
-    base: 'http://127.0.0.1:11434/v1',
-    models: ['qwen2.5:14b', 'llama3.1:8b'],
-    noKey: true
   },
   custom: {
     name: '中转站 / 自定义（OpenAI 兼容）',
