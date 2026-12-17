@@ -602,6 +602,7 @@ body {
       <label>模型
         <button type="button" id="fetchModelsBtn" onclick="Settings.fetchModels()" style="float:right;background:none;border:1px solid var(--border);color:var(--text-secondary);border-radius:4px;cursor:pointer;font-size:.68rem;padding:2px 8px;font-family:inherit;">⟳ 拉取模型列表</button>
       </label>
+      <select id="modelPick" onchange="Settings.onModelPick()" style="display:none;margin-bottom:6px;"></select>
       <input type="text" id="modelInput" list="modelDatalist" placeholder="deepseek-chat" autocomplete="off" spellcheck="false">
       <datalist id="modelDatalist"></datalist>
       <div id="modelStatus" style="font-size:.7rem;color:var(--text-secondary);margin-top:4px;"></div>
@@ -2785,9 +2786,28 @@ const Settings = {
   },
 
   renderModelOptions(models) {
+    const list = models || [];
     const dl = document.getElementById('modelDatalist');
-    if (!dl) return;
-    dl.innerHTML = (models || []).map(m => `<option value="${String(m).replace(/"/g, '&quot;')}"></option>`).join('');
+    if (dl) dl.innerHTML = list.map(m => `<option value="${String(m).replace(/"/g, '&quot;')}"></option>`).join('');
+    // 手机上 datalist 不好用：有候选时直接给一个可见的下拉框
+    const sp = document.getElementById('modelPick');
+    if (sp) {
+      if (list.length) {
+        const cur = (document.getElementById('modelInput') || {}).value || '';
+        sp.innerHTML = list.map(m => `<option value="${Settings._esc(m)}">${Settings._esc(m)}</option>`).join('');
+        sp.style.display = '';
+        sp.value = list.indexOf(cur) >= 0 ? cur : list[0];
+      } else {
+        sp.innerHTML = '';
+        sp.style.display = 'none';
+      }
+    }
+  },
+
+  onModelPick() {
+    const sp = document.getElementById('modelPick');
+    const el = document.getElementById('modelInput');
+    if (sp && el && sp.value) el.value = sp.value;
   },
 
   // 模型候选：服务商自带列表 + 之前对该地址「拉取模型列表」拉到的缓存
