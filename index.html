@@ -716,6 +716,11 @@ const AIProviders = {
     models: ['deepseek-chat', 'deepseek-reasoner'],
     keyUrl: 'https://platform.deepseek.com/api_keys'
   },
+  bailan: {
+    name: '摆烂中转站（Gemini）',
+    base: 'https://bailanaistory.3338926335.workers.dev/v1',
+    models: ['gemini-3.8-flash', 'gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon']
+  },
   custom: {
     name: '中转站 / 自定义（OpenAI 兼容）',
     base: '',
@@ -2785,6 +2790,16 @@ const Settings = {
     dl.innerHTML = (models || []).map(m => `<option value="${String(m).replace(/"/g, '&quot;')}"></option>`).join('');
   },
 
+  // 模型候选：服务商自带列表 + 之前对该地址「拉取模型列表」拉到的缓存
+  _modelsFor(base, provModels) {
+    const cache = Storage.get('api_models_cache', {}) || {};
+    const list = [], seen = {};
+    (provModels || []).concat(cache[normalizeApiBase(base || '')] || []).forEach(m => {
+      if (m && !seen[m]) { seen[m] = 1; list.push(m); }
+    });
+    return list;
+  },
+
   applyProviderHint(prov) {
     const h = document.getElementById('providerHint');
     if (!h) return;
@@ -2850,7 +2865,7 @@ const Settings = {
     }
     const nameEl = document.getElementById('profileNameInput');
     if (nameEl) nameEl.value = p.name || '';
-    Settings.renderModelOptions(prov.models || []);
+    Settings.renderModelOptions(Settings._modelsFor(p.base || prov.base, prov.models));
     const ms = document.getElementById('modelStatus');
     if (ms) ms.textContent = '';
     Settings.applyProviderHint(prov);
@@ -2901,7 +2916,7 @@ const Settings = {
       }
       modelEl.placeholder = (prov.models && prov.models[0]) || '模型名，例如 deepseek-chat';
     }
-    Settings.renderModelOptions(prov.models || []);
+    Settings.renderModelOptions(Settings._modelsFor(prov.base || '', prov.models));
     const ms = document.getElementById('modelStatus');
     if (ms) ms.textContent = '';
     Settings.applyProviderHint(prov);
@@ -2970,6 +2985,9 @@ const Settings = {
       if (/text\/html/i.test(ct)) { if (ms) ms.textContent = '❌ 这个地址返回的是网页，不是 API 接口，地址要填到 /v1（例如 https://api.bailan.store/v1）'; return; }
       const list = Settings.modelIds(await res.json());
       if (!list.length) { if (ms) ms.textContent = '接口没返回模型，请手动输入模型名'; return; }
+      const cache = Storage.get('api_models_cache', {}) || {};
+      cache[f.base] = list;
+      Storage.set('api_models_cache', cache);
       Settings.renderModelOptions(list);
       if (ms) ms.textContent = `✅ 共 ${list.length} 个模型，点模型框可下拉选择，也可以手动输入`;
     } catch (e) {
